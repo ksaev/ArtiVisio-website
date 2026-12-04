@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import countries from "@/data/countries_full.json";
 import sectors from "@/data/sectors.json";
 
@@ -13,11 +14,14 @@ function normalizeText(text: string) {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireAdmin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const text: string = body?.text;
 
-    if (!text || typeof text !== "string") {
+    if (!text || typeof text !== "string" || text.length > 20000) {
       return NextResponse.json(
         { success: false, error: "Texte vide" },
         { status: 400 }

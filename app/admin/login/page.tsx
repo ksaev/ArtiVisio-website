@@ -1,185 +1,138 @@
-'use client';
+"use client"
 
-import { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
+import Image from "next/image"
+import { useEffect, useState } from "react"
+import { Eye, EyeOff, Loader2, Lock, ShieldCheck } from "lucide-react"
 
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { motion } from 'framer-motion';
-import ReCAPTCHA from "react-google-recaptcha"
-import confetti from "canvas-confetti"
-
-
-
+// Connexion administrateur. Protection côté serveur : 5 essais par compte et 10 par adresse IP
+// toutes les 15 minutes, réponse identique que le compte existe ou non, cookie __Host- httpOnly.
 export default function AdminLogin() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const router = useRouter();
-  const [toastStatus, setToastStatus] = useState<"loading" | "success" | "error" | null>(null);
-  const [showToast, setShowToast] = useState(false);
-  const [toastProgress, setToastProgress] = useState(100);
-  const recaptchaRef = useRef<ReCAPTCHA>(null)
-
-
-  const launchConfetti = () => {
-    confetti({
-      particleCount: 1000,
-      spread: 90,
-      origin: { y: 0.6 },
-      colors: ["#6B4226", "#A67C52", "#E76F51", "#2D2D2D"]
-    })
-  }
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [expired, setExpired] = useState(false)
 
   useEffect(() => {
-    if (toastStatus === "success") {
-      setShowToast(true);
-      setToastProgress(100);
+    setExpired(new URLSearchParams(window.location.search).has("expired"))
+  }, [])
 
-      // Animation de la barre de progression
-      const interval = setInterval(() => {
-        setToastProgress(prev => {
-          if (prev <= 0) {
-            clearInterval(interval);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 100); // 100ms * 100 = 10s
-
-      // Cacher après 10s
-      const timeout = setTimeout(() => {
-        setShowToast(false);
-        setToastStatus(null);
-        setToastProgress(100); // reset
-      }, 10000);
-
-      return () => {
-        clearInterval(interval);
-        clearTimeout(timeout);
-      };
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/control/authentification", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      })
+      if (res.ok) {
+        setPassword("")
+        window.location.replace("/admin/dashboard")
+        return
+      }
+      const data = await res.json().catch(() => null)
+      setError(data?.message || "Connexion impossible.")
+    } catch {
+      setError("Connexion impossible. Vérifiez votre réseau.")
     }
-  }, [toastStatus]);
-
-  useEffect(() => {
-    if (toastStatus === "error") {
-      setShowToast(true);
-      setToastProgress(100);
-
-      // Animation de la barre de progression
-      const interval = setInterval(() => {
-        setToastProgress(prev => {
-          if (prev <= 0) {
-            clearInterval(interval);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 100); // 100ms * 100 = 10s
-
-      // Cacher après 10s
-      const timeout = setTimeout(() => {
-        setShowToast(false);
-        setToastStatus(null);
-        setToastProgress(100); // reset
-      }, 10000);
-
-      return () => {
-        clearInterval(interval);
-        clearTimeout(timeout);
-      };
-    }
-  }, [toastStatus]);
-
-
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setToastStatus("loading")
-    setShowToast(true)
-    const res = await fetch('/api/control/authentification', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
-
-    if (res.ok) {
-      setToastStatus("success")
-      router.push('/admin/dashboard');
-    } else {
-      setToastStatus("error")
-      toast.error('Échec de la connexion');
-    }
+    setBusy(false)
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#1F1F1F] px-4 pt-30">
-      <motion.div
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6 }}
-        className="w-full max-w-md"
-      >
-        <Card className="bg-white rounded-2xl shadow-lg border border-[#F97316]">
-          <CardContent className="p-4">
-            <div className="mb-6 text-center">
-              <h1 className="text-2xl font-bold text-[#6B4C3B]">Espace Administrateur</h1>
-              <p className="text-sm text-gray-600">Connexion sécurisée - Artivisio</p>
-            </div>
+    <div className="grid min-h-screen bg-[#f7f3ee] lg:grid-cols-2">
+      {/* Panneau de marque */}
+      <div className="relative hidden overflow-hidden bg-[#1f150d] p-12 text-[#f5ebdf] lg:flex lg:flex-col lg:justify-between">
+        <div aria-hidden="true" className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-amber-600/25 blur-3xl" />
+        <div className="relative flex items-center gap-3">
+          <Image src="/images/pro/av-monogramme-blanc.png" alt="" width={36} height={36} className="h-9 w-9" />
+          <span className="text-sm font-semibold uppercase tracking-[0.2em] text-amber-300/90">Administration</span>
+        </div>
+        <div className="relative">
+          <h1 className="font-display text-5xl font-semibold leading-tight">
+            Les offres d&apos;ArtiVisio,
+            <br />
+            <span className="text-amber-400">en un seul endroit.</span>
+          </h1>
+          <p className="mt-5 max-w-md text-[#d9c7b3]">
+            Publication, suivi et clôture des offres d&apos;emploi diffusées sur artivisio.com et ArtiVisio Pro.
+          </p>
+        </div>
+        <p className="relative flex items-center gap-2 text-sm text-[#a8927c]">
+          <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" /> Accès réservé. Chaque connexion est journalisée.
+        </p>
+      </div>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div>
-                <label className="text-sm font-medium text-[#6B4C3B]">Email</label>
-                <Input
-                  placeholder="Nom d'utilisateur"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="text-sm font-medium text-[#6B4C3B]">Mot de passe</label>
-                <Input
-                  type="password"
-                  placeholder="Mot de passe"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full bg-[#F97316] hover:bg-[#ea6b0f] text-white font-semibold"
-              >
-                Se connecter
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-      </motion.div>
-        {showToast && (
-          <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-white border border-amber-500 px-6 py-3 rounded-lg shadow-md w-[90%] max-w-md">
-            <span className="text-primary font-semibold flex items-center gap-2">
-              {toastStatus === "loading" && "⏳ Connexion en cours..."}
-              {toastStatus === "success" && "🎉 Connexion réussie avec succès"}
-              {toastStatus === "error" && "❌ Nom d'utilisateur ou mot de passe incorrect"}
+      {/* Formulaire */}
+      <div className="flex items-center justify-center px-4 py-12">
+        <form onSubmit={submit} className="w-full max-w-sm" noValidate>
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1f150d]">
+              <Image src="/images/pro/av-monogramme-blanc.png" alt="" width={22} height={22} className="h-5 w-5" />
             </span>
-
-            {toastStatus === "error" && (
-              <div className="relative mt-2 h-1 w-full bg-primary/20 rounded-full overflow-hidden">
-                <div
-                  className="absolute h-full bg-primary rounded-full transition-all duration-100 ease-linear"
-                  style={{ width: `${toastProgress}%` }}
-                />
-              </div>
-            )}
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-800">Administration</span>
           </div>
-        )}
+          <h2 className="mt-6 font-display text-3xl font-semibold text-[#2b2016] lg:mt-0">Connexion</h2>
+          <p className="mt-1 text-sm text-[#7a6554]">Identifiez-vous pour accéder au tableau de bord.</p>
 
+          {expired && !error && (
+            <p role="status" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Votre session a expiré. Reconnectez-vous.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              {error}
+            </p>
+          )}
+
+          <label className="mt-6 block">
+            <span className="text-sm font-medium text-[#2b2016]">E-mail</span>
+            <input
+              type="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1.5 h-12 w-full rounded-xl border border-[#e7dccf] bg-white px-4 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20"
+            />
+          </label>
+          <label className="mt-4 block">
+            <span className="text-sm font-medium text-[#2b2016]">Mot de passe</span>
+            <span className="relative mt-1.5 block">
+              <input
+                type={show ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="h-12 w-full rounded-xl border border-[#e7dccf] bg-white px-4 pr-12 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShow((s) => !s)}
+                aria-label={show ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#7a6554] hover:bg-[#f7f3ee]"
+              >
+                {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </span>
+          </label>
+
+          <button
+            type="submit"
+            disabled={busy || !email || !password}
+            className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-700 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Se connecter
+          </button>
+          <p className="mt-6 text-center text-xs text-[#a8927c]">Session de 2 heures · 5 essais par 15 minutes</p>
+        </form>
+      </div>
     </div>
-    
-  );
+  )
 }

@@ -115,7 +115,7 @@
 }
 
 .font-serif {
-  font-family: var(--font-playfair), Georgia, serif;
+  font-family: var(--font-display), Georgia, serif;
 }
 
 /* Custom gradient text */
@@ -484,7 +484,7 @@
 
 
 html, body {
-  overflow-x: hidden;
+  overflow-x: clip; /* « clip » et non « hidden » : garde position: sticky fonctionnel */
 }
 ::selection {
   background-color: #D6C3B1;
@@ -537,3 +537,105 @@ html {
 .animate-fadeIn {
   animation: fadeIn 0.4s ease-out forwards;
 }
+
+/* ------------------------------------------------------------------ */
+/* Accueil « Le parcours » — jetons partagés avec ArtiVisio Pro        */
+/* ------------------------------------------------------------------ */
+.av-ink { color: #2b2016; }
+.av-ink-soft { color: #5b4a39; }
+.av-muted { color: #7d6b5a; }
+.av-brand { color: #b45309; }
+
+.av-brand-text {
+  background: linear-gradient(100deg, #d97706 0%, #b45309 55%, #7c3a0a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.av-grid-paper {
+  background-image:
+    linear-gradient(to right, rgb(180 83 9 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(180 83 9 / 0.06) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.av-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #b45309;
+}
+
+.av-cta {
+  background-image: linear-gradient(135deg, #d97706, #b45309);
+  box-shadow: 0 10px 30px -10px rgb(180 83 9 / 0.65);
+}
+.av-cta:hover { background-image: linear-gradient(135deg, #b45309, #92400e); }
+
+.av-paper-shadow { box-shadow: 0 30px 60px -30px rgb(43 32 22 / 0.45), 0 8px 20px -12px rgb(43 32 22 / 0.25); }
+
+@keyframes av-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.av-draw path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: av-draw 1.4s 0.6s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+
+@keyframes av-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.av-marquee { animation: av-marquee 40s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .av-draw path { animation: none; stroke-dashoffset: 0; }
+  .av-marquee { animation: none; }
+}
+
+/* ── Affiche et annonce ArtiVisio Pro (accueil), aux couleurs de la marque ── */
+.av-pro-poster {
+  background:
+    radial-gradient(110% 85% at 88% 0%, rgb(245 158 11 / 0.55) 0%, transparent 55%),
+    linear-gradient(150deg, #b45309 0%, #7c2d12 42%, #3b1a0b 78%, #2a1209 100%);
+  box-shadow: 0 50px 100px -40px rgb(59 26 11 / 0.7);
+}
+.av-pro-grain {
+  background-image:
+    linear-gradient(rgb(255 248 238 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 248 238 / 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 75% 35%, black 10%, transparent 70%);
+}
+.av-pro-beam { background: radial-gradient(circle, rgb(252 211 77 / 0.35), transparent 65%); filter: blur(10px); }
+.av-pro-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(251 191 36 / 0.45) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.av-pro-cta:hover::after { transform: translateX(120%); }
+.av-pro-cta:hover { box-shadow: 0 18px 40px -14px rgb(251 191 36 / 0.85); }
+
+@keyframes av-pro-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.av-pro-float { animation: av-pro-float 6s ease-in-out infinite; }
+.av-pro-float-alt { animation: av-pro-float 7s 1.2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .av-pro-float, .av-pro-float-alt { animation: none; }
+  .av-pro-cta::after { display: none; }
+}
+
+/* ── Bandeau ArtiVisio Pro intégré à l'en-tête (components/layout/pro-banner.tsx) ── */
+:root { --av-promo-h: 2.25rem; }
+:root[data-promo-off] { --av-promo-h: 0px; }
+body { padding-top: var(--av-promo-h); }
+html { scroll-padding-top: calc(var(--av-promo-h) + 5.5rem); }
+@keyframes av-pro-banner-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.av-pro-banner-shine {
+  background: linear-gradient(100deg, transparent 35%, rgb(252 211 77 / 0.22) 50%, transparent 65%);
+  animation: av-pro-banner-shine 7s 2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .av-pro-banner-shine { animation: none; display: none; } }
+
+/* ── Espace sous l'en-tête fixe, identique sur toutes les pages ──
+   En-tête : 4rem (5rem dès lg). Le bandeau Pro est déjà compensé par body { padding-top }.
+   Placée après les utilitaires Tailwind : l'emporte sur py-* de la même balise. */
+.av-page-top { padding-top: 5.5rem; }
+@media (min-width: 1024px) { .av-page-top { padding-top: 6.5rem; } }

@@ -8,7 +8,7 @@ export default function EffectiveCV() {
   const { t } = useLanguage();
 
   return (
-    <Container className="top-12 py-24 px-6 md:px-12 lg:px-24 max-w-5xl mx-auto rounded-md shadow-md ">
+    <Container className="top-12 py-24 px-6 md:px-12 lg:px-24 max-w-5xl mx-auto rounded-md shadow-md av-page-top">
       <Title className="mb-6 pt-2">{t("blog.cv.title")}</Title>
       <Paragraph className="mb-8 text-gray-700">{t("blog.cv.intro")}</Paragraph>
 

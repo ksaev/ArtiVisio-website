@@ -1,0 +1,9 @@
+# Scripts d'installation des dépendances : tous refusés (même réglage qu'ArtiVisio Pro V2).
+# Le client Prisma est généré par les scripts du projet (postinstall et build : « prisma generate »).
+# gpt4all n'est utilisé nulle part (lib/localParser.ts n'est importé par aucun fichier).
+allowBuilds:
+  '@prisma/engines': false
+  core-js: false
+  esbuild: false
+  gpt4all: false
+  prisma: false

@@ -189,8 +189,14 @@ export default function FormulaireOffre() {
   }
 
   return (
-    <div className="pt-40 bg-gradient-to-br from-amber-50/50 to-stone-50/50 min-h-screen py-8 px-6 sm:px-10 lg:px-24 text-gray-800">
+    <div className="av-page-top bg-gradient-to-br from-amber-50/50 to-stone-50/50 min-h-screen py-8 px-6 sm:px-10 lg:px-24 text-gray-800">
      
+      {/* Comptes recruteurs : désormais sur ArtiVisio Pro (entreprise vérifiée, suivi des candidatures). */}
+      <div className="mx-auto mt-4 max-w-4xl rounded-xl border border-amber-300 bg-white px-5 py-4 text-sm text-gray-700 shadow-sm">
+        <strong className="text-amber-900">Recruteurs réguliers :</strong> créez plutôt un compte recruteur vérifié sur ArtiVisio Pro pour publier vos offres et recevoir les candidatures.{" "}
+        <a href="/recruteurs" className="font-semibold text-amber-800 underline underline-offset-4">Découvrir l&apos;espace recruteur</a>
+      </div>
+
       {/* Hero Section */}
       <section className="py-20 bg-gradient-to-br from-amber-50/50 to-stone-50/50">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">

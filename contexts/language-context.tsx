@@ -18,7 +18,7 @@ const translations = {
 
     // Navigation
     "nav.home": "Accueil",
-    "nav.services": "Services",
+    "nav.services": "Prestations",
     "nav.coaching": "Coaching",
     "nav.creation": "Créations",
     "nav.jobs": "Offres d'emploi",

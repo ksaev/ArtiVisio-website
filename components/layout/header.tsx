@@ -2,14 +2,16 @@
 
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Menu, X, Globe, Moon, Sun, Users, ChevronDown, ChevronUp } from "lucide-react";
+import { Menu, X, Globe, Users, ChevronDown, ChevronUp, LogIn } from "lucide-react";
+import { PRO_URL, WHATSAPP_COMMUNITY_URL } from "@/lib/site";
+import { PRESTATIONS } from "@/lib/prestations";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/language-context";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
+import ProBanner from "./pro-banner";
 import SeoHead from "@/components/seoHead";
-import { useTheme } from "next-themes";
 
 export default function Header() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -20,25 +22,21 @@ export default function Header() {
   const { language, setLanguage, t } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
 
   const homeSections = [
-    { id: "services", name: "Nos Services" },
-    { id: "realisations", name: "Nos Réalisations" },
-    { id: "approche", name: "Notre approche stratégique" },
-    { id: "temoignages", name: "Témoignages Clients" },
-    { id: "contact", name: "Contactez-nous" },
+    { id: "prestations", name: "Nos prestations" },
+    { id: "realisations", name: "Nos réalisations" },
+    { id: "temoignages", name: "Témoignages" },
+    { id: "commander", name: "Comment commander" },
   ];
 
-  const servicesSections = [
-    { id: "presence", name: "Présence professionnelle" },
-    { id: "bureautique", name: "Accompagnement Bureautique" },
-  ];
+  // Les cinq prestations ArtiVisio (lib/prestations.ts) ; les services KSTA GROUP n'y figurent plus.
+  const servicesSections = PRESTATIONS.map((p) => ({ id: p.slug, name: p.title }));
 
   const navItems = [
-    { name: t("nav.coaching"), href: "/coaching" },
-    { name: t("nav.creation"), href: "/portfolios" },
+    { name: "Réalisations", href: "/realisations" },
     { name: t("nav.jobs"), href: "/offres-emploi" },
+    { name: "Recruteurs", href: "/recruteurs" },
     { name: t("nav.contact"), href: "/contact" },
   ];
 
@@ -110,13 +108,14 @@ export default function Header() {
       <motion.header
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
           isScrolled
-            ? "bg-white/90 backdrop-blur-md shadow-lg border-b border-amber-200/50"
+            ? "bg-white/90 dark:bg-stone-950/90 backdrop-blur-md shadow-lg border-b border-amber-200/50 dark:border-amber-900/40"
             : "bg-transparent"
         }`}
         initial={{ y: -100 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
       >
+        <ProBanner />
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 lg:h-20">
             {/* 🔸 Logo */}
@@ -137,7 +136,7 @@ export default function Header() {
             </Link>
 
             {/* 🔸 Menu Desktop */}
-            <nav className="hidden lg:flex items-center space-x-8">
+            <nav className="hidden lg:flex items-center space-x-4 xl:space-x-6 2xl:space-x-8 mx-4 whitespace-nowrap">
               {/* Accueil avec dropdown */}
               <div
                 className="relative"
@@ -145,22 +144,23 @@ export default function Header() {
                 onMouseLeave={() => setIsHomeDropdownOpen(false)}
               >
                 <button
-                  className="font-medium text-gray-700 hover:text-amber-700 flex items-center"
+                  className="font-medium text-gray-700 dark:text-gray-200 hover:text-amber-700 flex items-center"
                   onClick={handleHomeClick}
                 >
                   {t("nav.home")}
                   <ChevronDown className="ml-1 w-4 h-4" />
                 </button>
                 {isHomeDropdownOpen && (
-                  <div className="absolute mt-0 w-56 bg-white shadow-lg rounded-md z-50">
+                  <div className="absolute mt-0 w-56 bg-white dark:bg-stone-900 shadow-lg rounded-md z-50 border border-amber-100 dark:border-amber-900/40">
                     {homeSections.map((section) => (
-                      <div
+                      <button
+                        type="button"
                         key={section.id}
                         onClick={() => handleHomeSectionClick(section.id)}
-                        className="cursor-pointer px-4 py-2 hover:bg-amber-50 text-gray-700 text-sm"
+                        className="block w-full text-left cursor-pointer px-4 py-2 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-gray-700 dark:text-gray-200 text-sm"
                       >
                         {section.name}
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -173,22 +173,23 @@ export default function Header() {
                 onMouseLeave={() => setIsServicesDropdownOpen(false)}
               >
                 <button
-                  className="font-medium text-gray-700 hover:text-amber-700 flex items-center"
+                  className="font-medium text-gray-700 dark:text-gray-200 hover:text-amber-700 flex items-center"
                   onClick={handleServicesClick}
                 >
                   {t("nav.services")}
                   <ChevronDown className="ml-1 w-4 h-4" />
                 </button>
                 {isServicesDropdownOpen && (
-                  <div className="absolute mt-0 w-56 bg-white shadow-lg rounded-md z-50">
+                  <div className="absolute mt-0 w-56 bg-white dark:bg-stone-900 shadow-lg rounded-md z-50 border border-amber-100 dark:border-amber-900/40">
                     {servicesSections.map((section) => (
-                      <div
+                      <button
+                        type="button"
                         key={section.id}
                         onClick={() => handleServicesSectionClick(section.id)}
-                        className="cursor-pointer px-4 py-2 hover:bg-amber-50 text-gray-700 text-sm"
+                        className="block w-full text-left cursor-pointer px-4 py-2 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-gray-700 dark:text-gray-200 text-sm"
                       >
                         {section.name}
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -204,10 +205,10 @@ export default function Header() {
                 >
                   <Link
                     href={item.href}
-                    className={`font-medium transition-colors duration-200 relative group ${
+                    className={`font-medium whitespace-nowrap transition-colors duration-200 relative group ${
                       pathname === item.href
                         ? "text-amber-700"
-                        : "text-gray-700 hover:text-amber-700"
+                        : "text-gray-700 dark:text-gray-200 hover:text-amber-700"
                     }`}
                   >
                     {item.name}
@@ -222,29 +223,35 @@ export default function Header() {
             </nav>
 
             {/* 🔸 Actions Desktop */}
-            <div className="hidden lg:flex items-center space-x-4">
-              <Button variant="ghost" size="icon" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-                <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-                <Moon className="absolute h-4 w-4 ml-2 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-              </Button>
-
+            <div className="hidden lg:flex items-center space-x-2 xl:space-x-3 whitespace-nowrap">
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setLanguage(language === "fr" ? "en" : "fr")}
-                className="text-gray-700 hover:text-amber-700"
+                aria-label={language === "fr" ? "Switch to English" : "Passer en français"}
+                className="text-gray-700 hover:text-amber-700 dark:text-gray-200"
               >
                 <Globe className="h-4 w-4 mr-1" />
                 {language.toUpperCase()}
               </Button>
 
+              <a
+                href={PRO_URL}
+                className="inline-flex items-center gap-2 rounded-full border-2 border-amber-600 px-4 py-1.5 text-sm font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40 transition-colors"
+                title="ArtiVisio Pro : votre espace CV, candidatures et coaching"
+              >
+                <LogIn className="h-4 w-4" />
+                ArtiVisio Pro
+              </a>
+
               <motion.div
+                className="hidden xl:block"
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: 0.5 }}
               >
-                <a href="https://chat.whatsapp.com/CwvOp480ovNBnCzKMJ20QG" target="_blank" rel="noopener noreferrer">
-                  <Button className="bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white px-6 py-2 rounded-full font-medium shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-2">
+                <a href={WHATSAPP_COMMUNITY_URL} target="_blank" rel="noopener noreferrer">
+                  <Button className="bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white px-6 py-2 rounded-full font-medium shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-2" aria-label={t("nav.start")}>
                     <Users className="h-5 w-5" />
                     {t("nav.start")}
                   </Button>
@@ -254,8 +261,11 @@ export default function Header() {
 
             {/* 🔸 Bouton Mobile */}
             <button
-              className="lg:hidden p-2 rounded-md text-gray-700 hover:text-amber-700 hover:bg-amber-50 transition-colors"
+              className="lg:hidden p-2 rounded-md text-gray-700 dark:text-gray-200 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              aria-label={isMobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="mobile-menu"
             >
               {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -264,7 +274,8 @@ export default function Header() {
           {/* 🔸 Menu Mobile */}
           {isMobileMenuOpen && (
             <motion.div
-              className="lg:hidden bg-white/95 backdrop-blur-md border-t border-amber-200/50"
+              id="mobile-menu"
+              className="lg:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto bg-white/95 dark:bg-stone-950/95 backdrop-blur-md border-t border-amber-200/50 dark:border-amber-900/40"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
@@ -274,13 +285,13 @@ export default function Header() {
                 <div className="flex items-center justify-between">
                   <button
                     onClick={handleHomeClick}
-                    className="font-semibold text-gray-700"
+                    className="font-semibold text-gray-700 dark:text-gray-200"
                   >
                     {t("nav.home")}
                   </button>
                   <button
                     onClick={() => setIsHomeDropdownOpen(!isHomeDropdownOpen)}
-                    className="text-gray-700 hover:text-amber-700"
+                    className="text-gray-700 dark:text-gray-200 hover:text-amber-700"
                   >
                     {isHomeDropdownOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                   </button>
@@ -289,13 +300,14 @@ export default function Header() {
                 {isHomeDropdownOpen && (
                   <div className="pl-4 mt-2 space-y-1">
                     {homeSections.map((section) => (
-                      <div
+                      <button
+                        type="button"
                         key={section.id}
                         onClick={() => handleHomeSectionClick(section.id)}
-                        className="cursor-pointer px-2 py-1 text-sm hover:text-amber-700"
+                        className="block w-full text-left px-2 py-2 text-sm text-gray-700 dark:text-gray-300 hover:text-amber-700"
                       >
-                        {section.name}
-                      </div>
+
+                      </button>
                     ))}
                   </div>
                 )}
@@ -303,13 +315,13 @@ export default function Header() {
                 <div className="flex items-center justify-between">
                   <button
                     onClick={handleServicesClick}
-                    className="font-semibold text-gray-700"
+                    className="font-semibold text-gray-700 dark:text-gray-200"
                   >
                     {t("nav.services")}
                   </button>
                   <button
                     onClick={() => setIsServicesDropdownOpen(!isServicesDropdownOpen)}
-                    className="text-gray-700 hover:text-amber-700"
+                    className="text-gray-700 dark:text-gray-200 hover:text-amber-700"
                   >
                     {isServicesDropdownOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                   </button>
@@ -318,13 +330,14 @@ export default function Header() {
                 {isServicesDropdownOpen && (
                   <div className="pl-4 mt-2 space-y-1">
                     {servicesSections.map((section) => (
-                      <div
+                      <button
+                        type="button"
                         key={section.id}
-                        onClick={() => handleServicesSectionClick(section.id)}    
-                        className="cursor-pointer px-2 py-1 text-sm hover:text-amber-700"
+                        onClick={() => handleServicesSectionClick(section.id)}
+                        className="block w-full text-left px-2 py-2 text-sm text-gray-700 dark:text-gray-300 hover:text-amber-700"
                       >
-                        {section.name}
-                      </div>
+
+                      </button>
                     ))}
                   </div>
                 )}
@@ -337,7 +350,7 @@ export default function Header() {
                     className={`block font-medium py-2 transition-colors ${
                       pathname === item.href
                         ? "text-amber-700"
-                        : "text-gray-700 hover:text-amber-700"
+                        : "text-gray-700 dark:text-gray-200 hover:text-amber-700"
                     }`}
                     onClick={() => setIsMobileMenuOpen(false)}
                   >
@@ -345,31 +358,39 @@ export default function Header() {
                   </Link>
                 ))}
 
-                {/* Langue & CTA */}
-                <div className="flex items-center justify-between pt-4 border-t border-amber-200">
-                  <Button variant="ghost" size="icon" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-                    <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-                    <Moon className="absolute h-4 w-4 ml-2 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-                  </Button>
+                <a
+                  href={PRO_URL}
+                  className="flex items-center justify-between gap-3 rounded-xl border-2 border-amber-600 px-4 py-3 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                >
+                  <span>
+                    <span className="block font-semibold">ArtiVisio Pro</span>
+                    <span className="block text-xs text-gray-600 dark:text-gray-400">CV, candidatures et coaching</span>
+                  </span>
+                  <LogIn className="h-5 w-5 shrink-0" />
+                </a>
 
+                {/* Langue & CTA */}
+                <div className="flex items-center justify-between pt-4 border-t border-amber-200 dark:border-amber-900/40">
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => setLanguage(language === "fr" ? "en" : "fr")}
-                    className="text-gray-700 hover:text-amber-700"
+                    className="text-gray-700 dark:text-gray-200 hover:text-amber-700"
                   >
                     <Globe className="h-4 w-4 mr-1" />
                     {language.toUpperCase()}
                   </Button>
 
-                  <Link href="/contact">
-                    <Button
-                      className="bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white py-2 rounded-full font-medium"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                    >
-                      {t("nav.start")}
-                    </Button>
-                  </Link>
+                  <a
+                    href={WHATSAPP_COMMUNITY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="inline-flex items-center gap-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white px-4 py-2 rounded-full font-medium text-sm"
+                  >
+                    <Users className="h-4 w-4" />
+                    {t("nav.start")}
+                  </a>
                 </div>
               </div>
             </motion.div>

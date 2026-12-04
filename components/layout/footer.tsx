@@ -1,5 +1,6 @@
 "use client";
 
+import { KSTA_URL, PRO_URL } from "@/lib/site";
 import { motion } from "framer-motion";
 import {
   Linkedin,
@@ -74,19 +75,22 @@ export default function Footer() {
     {
       title: t("footer.services"),
       links: [
-        { name: t("footer.cv"), href: "/services" },
-        { name: t("footer.portfolio"), href: "/portfolios" },
-        { name: t("footer.linkedin"), href: "/coaching" },
-        { name: t("footer.jobs"), href: "/offres-emploi" },
+        { name: "CV et lettre", href: "/services#cv-lettre" },
+        { name: "Profil LinkedIn", href: "/services#linkedin" },
+        { name: "Portfolio en ligne", href: "/services#portfolio" },
+        { name: "Préparation aux entretiens", href: "/services#entretien" },
+        { name: "Orientation de carrière", href: "/services#orientation" },
       ],
     },
     {
       title: t("footer.resources"),
       links: [
-        { name: t("footer.portfolios"), href: "/portfolios" },
-        { name: t("footer.testimonials"), href: "/#testimonials" },
+        { name: t("footer.jobs"), href: "/offres-emploi" },
+        { name: "Recruteurs : publier une offre", href: "/add-offres" },
+        { name: "Réalisations", href: "/realisations" },
         { name: t("footer.blog"), href: "/blog" },
         { name: t("footer.faq"), href: "/faq" },
+        { name: "Espace ArtiVisio Pro", href: PRO_URL },
       ],
     },
     {
@@ -94,7 +98,8 @@ export default function Footer() {
       links: [
         { name: t("footer.mentions"), href: "/mentions" },
         { name: t("footer.privacy"), href: "/politique" },
-        { name: t("footer.terms"), href: "/cgv" },
+        { name: "Conditions d'utilisation", href: "/conditions" },
+        { name: "Conditions de vente", href: "/cgv" },
         { name: t("footer.cookies"), href: "/cookies" },
       ],
     },
@@ -288,7 +293,13 @@ export default function Footer() {
         >
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <p className="text-gray-400 text-sm">
-              © 2025 Artivisio. {t("footer.copyright")}
+              © {new Date().getFullYear()} ArtiVisio. {t("footer.copyright")}
+            </p>
+            <p className="text-gray-400 text-sm">
+              Site, hébergement et bureautique :{" "}
+              <a href={KSTA_URL} target="_blank" rel="noopener noreferrer" className="text-gray-300 underline underline-offset-4 hover:text-amber-400">
+                notre partenaire KSTA GROUP
+              </a>
             </p>
           </div>
         </motion.div>

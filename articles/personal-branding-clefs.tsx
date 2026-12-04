@@ -8,7 +8,7 @@ export default function PersonalBranding() {
   const { t } = useLanguage();
 
   return (
-    <Container className=" py-24 px-6 md:px-12 lg:px-24 max-w-5xl mx-auto rounded-md shadow-md ">
+    <Container className=" py-24 px-6 md:px-12 lg:px-24 max-w-5xl mx-auto rounded-md shadow-md av-page-top">
       <Title className="mb-6 pt-2">{t("blog.personalBranding.title")}</Title>
       <Paragraph className="mb-8 text-gray-700">{t("blog.personalBranding.intro")}</Paragraph>
 

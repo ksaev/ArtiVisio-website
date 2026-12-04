@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -56,7 +57,18 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json(formattedJobs);
+    // Corps inchangé (ArtiVisio Pro le valide avec Zod). Si PRO_SYNC_SECRET est configuré, la réponse
+    // est signée : X-ArtiVisio-Signature = HMAC-SHA256(secret, "<timestamp>.<corps>"). ArtiVisio Pro
+    // vérifie la signature et refuse un horodatage de plus de 5 minutes (intégrité + anti-rejeu).
+    const body = JSON.stringify(formattedJobs);
+    const headers: Record<string, string> = { "Content-Type": "application/json; charset=utf-8" };
+    const secret = process.env.PRO_SYNC_SECRET;
+    if (secret && secret.length >= 32) {
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      headers["X-ArtiVisio-Timestamp"] = timestamp;
+      headers["X-ArtiVisio-Signature"] = "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
+    }
+    return new NextResponse(body, { headers });
   } catch (error) {
     console.error("[API /jobs] Erreur :", error);
     return NextResponse.json({ error: "Erreur serveur." }, { status: 500 });

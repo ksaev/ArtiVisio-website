@@ -1,14 +1,13 @@
 
 import type React from "react"
 import type { Metadata } from "next"
-import { Inter, Playfair_Display } from "next/font/google"
+import { Inter, Fraunces } from "next/font/google"
 import "./globals.css"
 import { LanguageProvider } from "@/contexts/language-context"
 import Header from "@/components/layout/header"
 import Footer from "@/components/layout/footer"
 import { Toaster } from "react-hot-toast"
 import { ThemeProvider } from "@/components/theme-provider"
-import TeasingPopup from "@/components/teasingPopup"
 import OneSignalInit from "@/components/OneSignalInit"
 import LayoutWrapper from "@/components/layout/layoutWrapper";
 import { Analytics } from "@vercel/analytics/next";
@@ -22,9 +21,10 @@ const inter = Inter({
   variable: "--font-inter",
 })
 
-const playfair = Playfair_Display({
+const fraunces = Fraunces({
   subsets: ["latin"],
-  variable: "--font-playfair",
+  variable: "--font-display",
+  axes: ["opsz", "SOFT"],
 })
 
 
@@ -69,13 +69,6 @@ export const metadata: Metadata = {
     images: ["https://artivisio.com/og-image.jpg"],
   },
   metadataBase: new URL("https://artivisio.com"),
-  alternates: {
-    canonical: "/",
-    languages: {
-      "fr-FR": "/",
-      "en-US": "/en",
-    },
-  },
 }
 
 const jsonLdSchema = {
@@ -85,7 +78,7 @@ const jsonLdSchema = {
       "@type": "Organization",
       "name": "Artivisio",
       "url": "https://artivisio.com",
-      "logo": "https://artivisio.com/logo.png",
+      "logo": "https://www.artivisio.com/artivisioLogo1.png",
       "sameAs": [
         "https://www.facebook.com/artivisio",
         "https://twitter.com/artivisio",
@@ -102,39 +95,10 @@ const jsonLdSchema = {
         "name": "Artivisio",
         "logo": {
           "@type": "ImageObject",
-          "url": "https://artivisio.com/logo.png",
+          "url": "https://www.artivisio.com/artivisioLogo1.png",
         },
       },
-    },
-    {
-      "@type": "JobPosting",
-      "title": "Offres d'emploi en Afrique francophone",
-      "description":
-        "Découvrez les meilleures offres d'emploi adaptées au marché africain francophone, avec coaching et accompagnement personnalisés.",
-      "identifier": {
-        "@type": "PropertyValue",
-        "name": "Artivisio",
-        "value": "JOB2025",
-      },
-      "datePosted": new Date().toISOString(),
-      "validThrough": new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), // +30 jours
-      "employmentType": "FULL_TIME",
-      "hiringOrganization": {
-        "@type": "Organization",
-        "name": "Artivisio",
-        "sameAs": "https://artivisio.com",
-        "logo": "https://artivisio.com/logo.png",
-      },
-      "jobLocation": {
-        "@type": "Place",
-        "address": {
-          "@type": "PostalAddress",
-          "addressLocality": "Abidjan",
-          "addressRegion": "CI",
-          "addressCountry": "CI",
-        },
-      },
-    },
+    }
   ],
 }
 
@@ -149,7 +113,7 @@ export default function RootLayout({
   return (
     <html lang="fr" className="scroll-smooth" suppressHydrationWarning>
 
-      <body className={`${inter.variable} ${playfair.variable} font-sans antialiased text-[#3E2F1C] bg-white`}>
+      <body className={`${inter.variable} ${fraunces.variable} font-sans antialiased text-[#3E2F1C] bg-white`}>
         
         <Analytics />
 
@@ -203,12 +167,11 @@ export default function RootLayout({
 
         <JsonLd json={jsonLdSchema} />
 
-        <TeasingPopup />
 
       <ThemeProvider
             attribute="class"
             defaultTheme="light"
-            enableSystem
+            forcedTheme="light"
             disableTransitionOnChange
       >
           <div className="min-h-screen bg-gradient-to-br from-amber-50 via-stone-50 to-amber-100">
