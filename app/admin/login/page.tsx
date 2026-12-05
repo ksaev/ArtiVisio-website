@@ -49,7 +49,7 @@ export default function AdminLogin() {
       <div className="relative hidden overflow-hidden bg-[#1f150d] p-12 text-[#f5ebdf] lg:flex lg:flex-col lg:justify-between">
         <div aria-hidden="true" className="absolute -right-32 -top-32 h-96 w-96 rounded-full bg-amber-600/25 blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <Image src="/images/pro/av-monogramme-blanc.png" alt="" width={36} height={36} className="h-9 w-9" />
+          <Image src="/artivisio/svg/logo-monogram.svg" alt="" width={36} height={36} className="h-9 w-9" />
           <span className="text-sm font-semibold uppercase tracking-[0.2em] text-amber-300/90">Administration</span>
         </div>
         <div className="relative">
@@ -72,7 +72,7 @@ export default function AdminLogin() {
         <form onSubmit={submit} className="w-full max-w-sm" noValidate>
           <div className="flex items-center gap-2.5 lg:hidden">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1f150d]">
-              <Image src="/images/pro/av-monogramme-blanc.png" alt="" width={22} height={22} className="h-5 w-5" />
+              <Image src="/artivisio/svg/logo-monogram.svg" alt="" width={22} height={22} className="h-5 w-5" />
             </span>
             <span className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-800">Administration</span>
           </div>

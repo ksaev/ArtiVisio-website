@@ -78,7 +78,7 @@ const jsonLdSchema = {
       "@type": "Organization",
       "name": "Artivisio",
       "url": "https://artivisio.com",
-      "logo": "https://www.artivisio.com/artivisioLogo1.png",
+      "logo": "https://www.artivisio.com/artivisio/logo-horizontal.png",
       "sameAs": [
         "https://www.facebook.com/artivisio",
         "https://twitter.com/artivisio",
@@ -95,7 +95,7 @@ const jsonLdSchema = {
         "name": "Artivisio",
         "logo": {
           "@type": "ImageObject",
-          "url": "https://www.artivisio.com/artivisioLogo1.png",
+          "url": "https://www.artivisio.com/artivisio/logo-horizontal.png",
         },
       },
     }

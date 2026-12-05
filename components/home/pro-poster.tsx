@@ -26,7 +26,7 @@ export default function ProPoster() {
           <div aria-hidden="true" className="av-pro-grain absolute inset-0 -z-10" />
           <div aria-hidden="true" className="av-pro-beam absolute -right-32 -top-48 -z-10 h-[36rem] w-[36rem] rounded-full" />
           <Image
-            src="/images/pro/av-monogramme-blanc.png"
+            src="/artivisio/svg/logo-monogram-white.svg"
             alt=""
             aria-hidden="true"
             width={520}
@@ -38,7 +38,7 @@ export default function ProPoster() {
             {/* Message */}
             <div className="lg:col-span-7">
               <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.18em] text-amber-200 sm:tracking-[0.22em]">
-                <Image src="/images/pro/av-monogramme-blanc.png" alt="" width={28} height={28} className="h-7 w-7" />
+                <Image src="/artivisio/svg/logo-monogram-white.svg" alt="" width={28} height={28} className="h-7 w-7" />
                 ArtiVisio Pro
                 <span aria-hidden="true" className="hidden h-px w-8 bg-amber-200/50 sm:block" />
                 <span className="hidden sm:block">Votre espace carrière</span>

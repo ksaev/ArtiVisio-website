@@ -62,7 +62,7 @@ const slides: Slide[] = [
     title: "Bienvenue chez ArtiVisio",
     subtitle: "Impact digital, design et innovation pour vos projets",
     bgColor: "bg-gradient-to-r from-amber-700 via-amber-500 to-amber-400",
-    img: "/images/presentation/artivisioLogo.webp",
+    img: "/artivisio/svg/logo-monochrome-white.svg",
     description: [
       "ArtiVisio accompagne entreprises et particuliers dans la transformation digitale et le branding.",
       "Services : CV interactifs, portfolios, mini-apps web, branding, coaching et formations certifiées."

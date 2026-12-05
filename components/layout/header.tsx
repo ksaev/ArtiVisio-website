@@ -102,7 +102,7 @@ export default function Header() {
         title="ArtiVisio - Création & Coaching Digital"
         description="Solutions modernes de création de sites, coaching digital et design professionnel."
         url="https://artivisio.com"
-        image="/arti.webp"
+        image="/artivisio/logo-horizontal.png"
       />
 
       <motion.header
@@ -126,12 +126,14 @@ export default function Header() {
                 transition={{ type: "spring", stiffness: 400, damping: 10 }}
                 onClick={handleHomeClick}
               >
-                <div className="w-10 h-10 bg-[#fdf8f4] border border-[#d6bfae] rounded-lg flex items-center justify-center shadow-md shadow-[#bfa07a]/20 transition-transform duration-200 hover:scale-105">
-                  <Image src="/arti.webp" alt="Logo" width={100} height={100} loading="lazy" />
-                </div>
-                <span className="text-2xl font-bold bg-gradient-to-r from-amber-700 to-amber-900 bg-clip-text text-transparent">
-                  ArtiVisio
-                </span>
+                <Image
+                  src="/artivisio/svg/logo-horizontal-transparent.svg"
+                  alt="ArtiVisio"
+                  width={848}
+                  height={284}
+                  priority
+                  className="h-12 w-auto -ml-2 lg:h-14"
+                />
               </motion.div>
             </Link>
 

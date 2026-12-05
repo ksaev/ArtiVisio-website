@@ -110,7 +110,7 @@ function SidebarContent({ pathname, email, onLogout, onNavigate }: { pathname: s
 function Brand() {
   return (
     <Link href="/admin/dashboard" className="flex items-center gap-2.5">
-      <Image src="/images/pro/av-monogramme-blanc.png" alt="" width={28} height={28} className="h-7 w-7" />
+      <Image src="/artivisio/svg/logo-monogram.svg" alt="" width={28} height={28} className="h-7 w-7" />
       <span className="leading-tight">
         <span className="block text-sm font-bold">ArtiVisio</span>
         <span className="block text-[0.68rem] uppercase tracking-[0.18em] text-amber-300/80">Administration</span>

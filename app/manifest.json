@@ -3,19 +3,25 @@
   "short_name": "ArtiVisio",
   "icons": [
     {
-      "src": "/web-app-manifest-192x192.png",
+      "src": "/artivisio/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any"
     },
     {
-      "src": "/web-app-manifest-512x512.png",
+      "src": "/artivisio/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/artivisio/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#fef3c7",
-  "background_color": "#fef3c7",
+  "theme_color": "#4A3329",
+  "background_color": "#fcfaf6",
   "display": "standalone"
 }

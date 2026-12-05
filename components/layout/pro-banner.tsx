@@ -43,7 +43,7 @@ export default function ProBanner() {
           href={PRO_DASHBOARD_URL}
           className="group flex min-w-0 flex-1 items-center justify-center gap-2 text-[0.76rem] sm:gap-2.5 sm:text-[0.82rem]"
         >
-          <Image src="/images/pro/av-monogramme-blanc.png" alt="" width={18} height={18} className="hidden h-[18px] w-[18px] shrink-0 min-[400px]:block" />
+          <Image src="/artivisio/svg/logo-monogram-white.svg" alt="" width={18} height={18} className="hidden h-[18px] w-[18px] shrink-0 min-[400px]:block" />
           <span className="hidden shrink-0 rounded-full bg-[#fff8ee]/15 px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-amber-200 sm:inline">
             Nouveau
           </span>

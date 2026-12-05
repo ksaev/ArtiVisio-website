@@ -96,7 +96,7 @@ export default function ProAnnouncement() {
             <div aria-hidden="true" className="av-pro-grain absolute inset-0 -z-10" />
             <div aria-hidden="true" className="av-pro-beam absolute -left-40 -top-48 -z-10 h-[30rem] w-[30rem] rounded-full" />
             <Image
-              src="/images/pro/av-monogramme-blanc.png"
+              src="/artivisio/svg/logo-monogram-white.svg"
               alt=""
               aria-hidden="true"
               width={420}
@@ -119,7 +119,7 @@ export default function ProAnnouncement() {
                 {/* Message, offre, appel à l'action */}
                 <div className="flex flex-col">
                   <p className="flex items-center gap-2.5 text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-amber-200">
-                    <Image src="/images/pro/av-monogramme-blanc.png" alt="" width={24} height={24} className="h-6 w-6" />
+                    <Image src="/artivisio/svg/logo-monogram-white.svg" alt="" width={24} height={24} className="h-6 w-6" />
                     Nouveau · ArtiVisio Pro
                   </p>
 

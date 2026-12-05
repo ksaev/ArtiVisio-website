@@ -175,18 +175,14 @@ export default function Footer() {
                   whileHover={{ scale: 1.05 }}
                   transition={{ type: "spring", stiffness: 400, damping: 10 }}
                 >
-                  <div className="w-10 h-10 bg-[#fdf8f4] border border-[#d6bfae] rounded-lg flex items-center justify-center shadow-md shadow-[#bfa07a]/20 transition-transform duration-200 hover:scale-105">
-                    <Image
-                      src="/arti.webp"
-                      alt="Logo"
-                      width={100}
-                      height={100}
-                      loading="lazy"
-                    />
-                  </div>
-                  <span className="text-2xl font-bold bg-gradient-to-r from-amber-700 to-amber-900 bg-clip-text text-transparent">
-                    ArtiVisio
-                  </span>
+                  <Image
+                    src="/artivisio/svg/logo-light.svg"
+                    alt="ArtiVisio"
+                    width={848}
+                    height={284}
+                    loading="lazy"
+                    className="h-14 w-auto -ml-3"
+                  />
                 </motion.div>
               </Link>
               <p className="text-gray-400 mb-6 leading-relaxed">
