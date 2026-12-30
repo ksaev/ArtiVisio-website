@@ -18,6 +18,7 @@ const MONEY = [
 ]
 const NEGATED = /\b(aucun|aucune|sans|gratuit|gratuite|jamais|ne (demande|exige|percoi)|n'est (exige|demande|percu)|pas de|no fees?)\b/
 const SENSITIVE = /(numero de carte|code (secret|pin)|mot de passe|releve bancaire|photo (en pied|en maillot|du corps))/
+const NO_PROMISE = /\b(sans|ni|aucuns?|pas de|non)\b[^.]{0,40}revenus? (garantis?|fixes?)/
 const TOO_GOOD = /(gagnez jusqu'a|revenus? garantis?|argent facile|sans (diplome|experience) .{0,30}(gagn|salaire)|embauche immediate sans entretien)/
 const CRITERIA = /(de sexe (masculin|feminin)|sexe ?: ?(masculin|feminin|homme|femme)|jeunes? (femmes?|filles?|hommes?)|hommes? uniquement|femmes? uniquement|celibataire|bonne presentation physique|agee?s? de (moins|plus|\d)|age (maximum|limite)|moins de \d\d ans|\d\d ans (maximum|au plus))/
 const SHORT_LINK = /^https?:\/\/(www\.)?(bit\.ly|tinyurl\.com|t\.co|goo\.gl|cutt\.ly|rb\.gy|is\.gd|shorturl\.at|lnkd\.in)\//i
@@ -52,7 +53,7 @@ export function reviewOffer(v: ReviewValues, opts: { mode: "create" | "edit"; id
   const lines = `${v.title}\n${v.description}\n${v.requirements}\n${v.salary}`.split(/\n|(?<=[.!?])\s/).map(norm)
   if (lines.some((l) => MONEY.some((re) => re.test(l)) && !NEGATED.test(l))) add("risk", "money", "Le texte semble demander de l'argent au candidat : signe fréquent d'arnaque", "description")
   if (lines.some((l) => SENSITIVE.test(l))) add("risk", "sensitive", "Données sensibles demandées au candidat", "description")
-  if (lines.some((l) => TOO_GOOD.test(l))) add("risk", "promise", "Promesse de gain ou d'embauche peu crédible", "description")
+  if (lines.some((l) => TOO_GOOD.test(l) && !NO_PROMISE.test(l))) add("risk", "promise", "Promesse de gain ou d'embauche peu crédible", "description")
   const criteria = lines.map((l) => CRITERIA.exec(l)?.[0]).find(Boolean)
   if (criteria) add("risk", "criteria", `Critère d'âge, de sexe ou de situation (« ${criteria} ») : potentiellement discriminatoire`, "requirements")
   if (SHORT_LINK.test(v.link)) add("risk", "short", "Lien raccourci : ouvrez-le et remplacez-le par l'adresse finale", "link")
@@ -69,6 +70,7 @@ export function reviewOffer(v: ReviewValues, opts: { mode: "create" | "edit"; id
   if (!v.type) add("improve", "type", "Type de contrat non précisé", "type")
   if (!v.requirements.trim()) add("improve", "requirements", "Profil recherché non précisé", "requirements")
   if (v.description.trim() && v.description.trim().length < 200) add("improve", "short-description", "Description courte : ajoutez les missions si vous les avez", "description")
+  if (/commissions? (uniquement|seulement|only)|(uniquement|exclusivement) (a la|en) commission/.test(lines.join("\n")) && !/commission/i.test(v.salary)) add("improve", "commission", "Payé uniquement à la commission : indiquez-le dans la rémunération", "salary")
   if (v.title.length > 90) add("improve", "long-title", "Intitulé long : gardez le nom du poste", "title")
 
   const verdict: Verdict = items.some((i) => i.level === "block") ? "blocked" : items.some((i) => i.level === "risk") ? "check" : "ready"

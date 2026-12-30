@@ -64,7 +64,7 @@ export default function OfferForm({ mode, id, initial }: { mode: "create" | "edi
   const [metas, setMetas] = useState<Metas>({})
   const [notes, setNotes] = useState<string[]>([])
   const [raw, setRaw] = useState("")
-  const [useAi, setUseAi] = useState(true)
+  const [useAi, setUseAi] = useState(false)
   const [ai, setAi] = useState<{ state: "idle" | "reading" | "done" | "failed"; text?: string }>({ state: "idle" })
   const [analysed, setAnalysed] = useState(false)
   const [undo, setUndo] = useState<Snapshot | null>(null)
@@ -93,7 +93,7 @@ export default function OfferForm({ mode, id, initial }: { mode: "create" | "edi
   useEffect(() => {
     loadExisting()
     try {
-      setUseAi(localStorage.getItem(AI_PREF) !== "non")
+      setUseAi(localStorage.getItem(AI_PREF) === "oui")
       if (mode === "create" && FIELDS.every((k) => initial[k] === EMPTY_OFFER[k])) {
         const saved = JSON.parse(localStorage.getItem(DRAFT) ?? "null")
         if (saved && FIELDS.every((k) => typeof saved[k] === "string")) setDraft(saved)
@@ -349,7 +349,7 @@ export default function OfferForm({ mode, id, initial }: { mode: "create" | "edi
                   }}
                   className="h-4 w-4 accent-amber-600"
                 />
-                Relecture par IA (le texte est envoyé à OpenAI)
+                Ajouter une relecture par IA (envoie le texte à OpenAI)
               </label>
             </div>
           </div>

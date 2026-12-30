@@ -84,7 +84,7 @@ Apply online: https://www.savethechildren.net/careers/apply?id=4521.`)
     expect(v("type")).toBe("CDD")
     expect(v("expire")).toBe("2027-01-15")
     expect(v("link")).toBe("https://www.savethechildren.net/careers/apply?id=4521")
-    expect(v("requirements")).toContain("Fluent in French")
+    expect(v("requirements")).toBe("Bachelor degree in statistics\nFluent in French and English")
   })
 
   it("publication LinkedIn rédigée, lettres stylisées, date sans année", () => {
@@ -229,5 +229,84 @@ Candidature à contact@kone-associes.tg avant le 5/1/27`)
     const t = Date.now()
     extractOffer(("Poste de responsable - à la recherche de candidats : merci d'envoyer 12 - 14 a a a a \n").repeat(180), NOW)
     expect(Date.now() - t).toBeLessThan(1500)
+  })
+})
+
+const FORM = `Nouvelle offre d'emploi reçue
+Informations de l'offre
+Titre : Agent commercial indépendant – circuits magnétiques (commission uniquement)
+Entreprise : Essai Electric
+Localisation : Afrique francophone, à distance
+Type de poste : Responsable
+Domaine : Commerce & Vente
+Niveau : Intermédiaire
+Description :
+Nous recherchons un agent commercial indépendant pour développer nos ventes. Vous suivez les devis.
+
+Essai Electric fabrique des circuits à Baoding, en Chine. Notre usine transforme 1 500 tonnes par mois.
+
+Cette collaboration est rémunérée uniquement à la commission, sans salaire de base ni revenu garanti. La commission est de 2 % de la valeur FOB de la première commande.
+
+Nous recherchons une expérience en vente industrielle. Présentation des produits sur https://essai-electric.com/products/cores/
+
+Pour postuler en privé, indiquez les marchés que vous couvrez.
+Salaire : Non précisé
+Années d'expérience : 0-1 an
+Niveau d'études : Aucun diplôme requis
+Date limite : 2027-01-31
+Date publication : 2026-12-30
+Mise en avant : Non
+Adresse de candidature : jobs@essai-electric.com
+Informations du recruteur
+Nom et prénoms : Jean Essai
+Adresse mail : jean@essai-electric.com
+Localisation : Dakar, Sénégal
+Numéro de tél : 221770000000`
+
+describe("e-mail du formulaire « Proposer une offre »", () => {
+  const check = (text: string) => {
+    const { v, notes } = read(text)
+    expect(v("title")).toBe("Agent commercial indépendant – circuits magnétiques")
+    expect(v("company")).toBe("Essai Electric")
+    expect(v("location")).toBe("Afrique francophone (à distance)")
+    expect(v("countryId")).toBe("intl")
+    expect(v("type")).toBe("Freelance")
+    expect(v("sector")).toBe("commerce")
+    expect(v("salary")).toBe("Commission uniquement : 2 % de la valeur FOB")
+    expect(v("expire")).toBe("2027-01-31")
+    expect(v("mail")).toBe("jobs@essai-electric.com")
+    expect(v("link")).toBe("") // page produits : pas un moyen de postuler
+    expect(v("requirements").split("\n")).toEqual(["Nous recherchons une expérience en vente industrielle.", "Niveau : intermédiaire", "Expérience : 0 à 1 an", "Aucun diplôme requis"])
+    expect(v("description")).toMatch(/^Nous recherchons un agent/)
+    expect(v("description")).toContain("https://essai-electric.com/products/cores/")
+    for (const hidden of ["Jean Essai", "221770000000", "jean@", "Mise en avant", "Date publication", "Informations"]) expect(v("description") + v("requirements")).not.toContain(hidden)
+    expect(notes.join(" ")).toContain("Jean Essai")
+  }
+  it("texte tel quel", () => check(FORM))
+  it("avec des puces", () => check(FORM.replace(/^(?=[A-ZÉ][^:\n]{2,25} :)/gm, "• ")))
+  it("collé sur une seule ligne", () => check(FORM.replace(/\n+/g, " ")))
+
+  it("sur une seule ligne avec des puces", () => check(FORM.split("\n").filter(Boolean).map((l) => `• ${l}`).join(" ")))
+
+  it("champs « Non précisé » : vides, et adresse personnelle à confirmer", () => {
+    const { v, fields } = read(FORM.replace("jobs@essai-electric.com", "Non précisé").replace("2027-01-31", "Non précisé").replace("Commerce & Vente", "Non précisé").replace("0-1 an", "Non précisé"))
+    expect(v("expire")).toBe("")
+    expect(fields.mail).toMatchObject({ value: "jean@essai-electric.com", confidence: "guess" })
+    expect(v("requirements")).not.toContain("Non précisé")
+    expect(v("description")).not.toContain("Non précisé")
+  })
+  it("deux dates limites : la rubrique gagne, l'écart est signalé", () => {
+    const { v, notes } = read(FORM.replace("Vous suivez les devis.", "Candidatures avant le 5 janvier 2027."))
+    expect(v("expire")).toBe("2027-01-31")
+    expect(notes.join(" ")).toContain("05/01/2027 et 31/01/2027")
+  })
+  it.each([
+    ["Technologie & Informatique", "information_technology"], ["Finance & Comptabilité", "accounting"], ["Marketing & Communication", "marketing"],
+    ["Stratégie & Management", "consulting"], ["Ressources humaines", "human_resources"], ["Juridique & Droit", "legal"], ["Santé & Médical", "healthcare"],
+    ["Industrie & Production", "industry"], ["BTP & Construction", "real_estate"], ["Énergie & Environnement", "energy"], ["Transport & Logistique", "transport"],
+    ["Commerce & Vente", "commerce"], ["Éducation & Formation", "education"], ["Tourisme & Hôtellerie", "tourism"], ["Agriculture & Agroalimentaire", "agriculture"],
+    ["Fonction publique & Administration", "government"], ["Humanitaire & Développement", "ngo"], ["Art, Design & Médias", "arts"],
+  ])("domaine %s", (domaine, id) => {
+    expect(read(`Titre : Poste d'essai\nEntreprise : Essai\nDomaine : ${domaine}`).v("sector")).toBe(id)
   })
 })

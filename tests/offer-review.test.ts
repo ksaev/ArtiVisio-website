@@ -30,6 +30,10 @@ describe("contrôle avant publication", () => {
     expect(codes({ mail: "sotra@gmail.com" })).toContain("webmail")
     expect(codes({ link: "https://bit.ly/abc" })).toContain("short")
   })
+  it("« ni revenu garanti » n'est pas une promesse", () => {
+    expect(codes({ description: good.description + "\nSans salaire de base ni revenu garanti." })).not.toContain("promise")
+    expect(codes({ description: good.description + "\nRevenus garantis dès le premier mois !" })).toContain("promise")
+  })
   it("doublon : seulement parmi les offres ouvertes", () => {
     expect(codes({}, [{ id: 1, title: "COMPTABLE", company: "Sotra", expire: "2027-02-01T23:59:59Z" }])).toContain("duplicate")
     expect(codes({}, [{ id: 1, title: "COMPTABLE", company: "Sotra", expire: "2026-10-01T23:59:59Z" }])).not.toContain("duplicate")
