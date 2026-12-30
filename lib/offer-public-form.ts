@@ -1,11 +1,31 @@
-// Annonce collée par un recruteur → champs du formulaire public « Publiez vos offres » (/add-offres).
-// Même lecture que l'administration ; une liste reste vide si le texte ne permet pas de choisir.
+// Annonce collée par un recruteur → champs du formulaire public (/add-offres).
+// Même lecture que l'administration. Chaque champ rempli dit d'où il vient : lu dans le texte, déduit ou proposé.
+import countries from "@/data/countries_full.json"
 import { extractOffer, norm } from "./offer-extract"
 
+export const UNKNOWN_CHOICE = "Non précisé"
+export const TYPES_CONTRAT = ["CDI", "CDD", "CDDI", "Stage", "Freelance", "Consultant", "Volontariat", UNKNOWN_CHOICE]
+export const DOMAINES = [
+  "Technologie & Informatique", "Finance & Comptabilité", "Marketing & Communication", "Stratégie & Management", "Ressources humaines",
+  "Juridique & Droit", "Santé & Médical", "Industrie & Production", "BTP & Construction", "Énergie & Environnement", "Transport & Logistique",
+  "Commerce & Vente", "Éducation & Formation", "Art, Design & Médias", "Tourisme & Hôtellerie", "Agriculture & Agroalimentaire",
+  "Fonction publique & Administration", "Humanitaire & Développement", "Sécurité & Services",
+]
+export const TYPES_POSTE = ["C-Level", "VP", "Directeur", "Responsable", "Cadre", "Technicien", "Employé", "Stagiaire"]
+export const NIVEAUX = ["Junior", "Intermédiaire", "Senior", "Manager", "Directeur", "Exécutif", UNKNOWN_CHOICE]
+export const EXPERIENCES = ["0-1 an", "2-3 ans", "4-5 ans", "6-10 ans", "Plus de 10 ans", UNKNOWN_CHOICE]
+export const ETUDES = ["Aucun diplôme requis", "BEPC", "CAP/BEP", "Bac", "Bac +2 (BTS, DUT)", "Bac +3 (Licence, Bachelor)", "Bac +4", "Bac +5 (Master, Ingénieur)", "Doctorat", UNKNOWN_CHOICE]
+
 export type PublicOffer = {
-  titre: string; entreprise: string; localisation: string; typePoste: string; domaine: string; niveau: string
-  description: string; salaire: string; anneesExperience: string; niveauEtudes: string; mail: string; dateLimite: string
+  titre: string; entreprise: string; localisation: string; typeContrat: string; typePoste: string; domaine: string; niveau: string
+  description: string; profil: string; salaire: string; anneesExperience: string; niveauEtudes: string
+  /** E-mail, lien ou numéro où envoyer les candidatures. */
+  candidature: string
+  dateLimite: string
 }
+export type PublicContact = { noms: string; mailpro: string; numero: string }
+/** « lu » : écrit dans l'annonce ; « deduit » : conclu d'un indice ; « propose » : suggestion à valider. */
+export type Origin = { kind: "lu" | "deduit" | "propose"; why: string }
 
 const DOMAINS: Record<string, string> = Object.fromEntries(
   Object.entries({
@@ -27,6 +47,7 @@ const DOMAINS: Record<string, string> = Object.fromEntries(
     "Agriculture & Agroalimentaire": "agriculture",
     "Fonction publique & Administration": "government administration",
     "Humanitaire & Développement": "ngo",
+    "Sécurité & Services": "security luxury",
   }).flatMap(([label, ids]) => ids.split(" ").map((id) => [id, label])),
 )
 
@@ -62,35 +83,136 @@ export const studiesOption = (text: string) => {
   return STUDIES.find(([, re]) => lines.some((l) => re.test(l)))?.[0] ?? ""
 }
 
-function position(title: string, contract: string) {
+function position(title: string, contract: string): [value: string, why: string] {
   const t = norm(title)
-  if (contract === "Stage" || /stagiaire|\bstage\b|intern\b/.test(t)) return "Stagiaire"
-  if (/directeur general|directrice generale|\b(ceo|cfo|cto|coo|pdg|dg)\b/.test(t)) return "C-Level"
-  if (/^(directeur|directrice|director)|directeur·/.test(t)) return "Directeur"
-  if (/^(responsable|chef|manager|coordin|coordon|superviseur|gerant|head of)|\bmanager\b/.test(t) && !/community|account/.test(t)) return "Responsable"
-  if (/^(technicien|electricien|mecanicien|frigoriste|plombier|soudeur|topographe|electromecanicien|menuisier|macon)/.test(t)) return "Technicien"
-  if (/^(ingenieur|cadre|juriste|auditeur|controleur de gestion|consultant|medecin|pharmacien|analyste|business analyst|charge[^ ]* (de projet|d'affaires|d'etudes)|developpeur|architecte|conducteur)/.test(t)) return "Cadre"
-  return t ? "Employé" : ""
+  if (contract === "Stage" || /stagiaire|\bstage\b|intern\b/.test(t)) return ["Stagiaire", "C'est un stage."]
+  const why = `D'après l'intitulé « ${title} ».`
+  if (/directeur general|directrice generale|\b(ceo|cfo|cto|coo|pdg|dg)\b/.test(t)) return ["C-Level", why]
+  if (/^(directeur|directrice|director)|directeur·/.test(t)) return ["Directeur", why]
+  if (/^(responsable|chef|manager|coordin|coordon|superviseur|gerant|head of)|\bmanager\b/.test(t) && !/community|account/.test(t)) return ["Responsable", why]
+  if (/^(technicien|electricien|mecanicien|frigoriste|plombier|soudeur|topographe|electromecanicien|menuisier|macon)/.test(t)) return ["Technicien", why]
+  if (/^(ingenieur|cadre|juriste|auditeur|controleur de gestion|consultant|medecin|pharmacien|analyste|business analyst|charge[^ ]* (de projet|d'affaires|d'etudes)|developpeur|architecte|conducteur de travaux)/.test(t)) return ["Cadre", why]
+  return [t ? "Employé" : "", why]
 }
 
-export function readForPublicForm(raw: string, now = new Date()): { values: Partial<PublicOffer>; notes: string[] } {
-  const { fields, notes } = extractOffer(raw, now)
-  const v = (k: keyof typeof fields) => fields[k]?.value ?? ""
-  const profile = v("requirements")
-  const years = minimumYears(profile || raw)
-  const typePoste = position(v("title"), v("type"))
-  const niveau =
-    typePoste === "C-Level" ? "Exécutif" : typePoste === "Directeur" ? "Directeur" : typePoste === "Responsable" ? "Manager"
-    : typePoste === "Stagiaire" ? "Junior" : years === null ? "" : years < 2 ? "Junior" : years < 6 ? "Intermédiaire" : "Senior"
-  const facts = v("type") && !norm(v("description")).includes(norm(v("type"))) ? `Type de contrat : ${v("type")}` : ""
-  const list = profile.split("\n").filter(Boolean).map((l) => `• ${l}`).join("\n")
-  const link = v("link") && !v("description").includes(v("link")) ? `Lien pour postuler : ${v("link")}` : ""
-  const all: PublicOffer = {
-    titre: v("title"), entreprise: v("company"), localisation: v("location"), typePoste, niveau,
-    domaine: DOMAINS[v("sector")] ?? "",
-    description: [v("description"), list && `Profil recherché :\n${list}`, facts, link].filter(Boolean).join("\n\n"),
-    salaire: v("salary").slice(0, 120), anneesExperience: years === null ? "" : yearsOption(years), niveauEtudes: studiesOption(profile || raw),
-    mail: v("mail"), dateLimite: v("expire") >= now.toISOString().slice(0, 10) ? v("expire") : "",
+/** Métier absent des secteurs du site : domaine déduit de l'intitulé, sinon des tâches les plus citées. */
+const TITLE_DOMAINS: [string, RegExp][] = [
+  ["Sécurité & Services", /gardien|vigile|securite|nounou|nourrice|menage|menagere|entretien|nettoyage|coiffeu|estheti|manucur|gouvernante|concierge|baby|pressing|couturi/],
+  ["Santé & Médical", /sante|infirm|soignant|medical|laborantin/],
+  ["Finance & Comptabilité", /finance|financ|compta|caisse centrale|fiscal|treasury/],
+  ["Commerce & Vente", /commerc|vend|vente|caissi|boutique|magasin|client|sales/],
+  ["Transport & Logistique", /chauffeur|livreur|conducteur|operations manager|coursier|logisti/],
+  ["Fonction publique & Administration", /secretaire|assistant|administrat|bureautique|saisie|receptionn/],
+]
+const TASK_DOMAINS: [string, RegExp][] = [
+  ["Commerce & Vente", /\b(?:client\w*|vente\w*|vendre|stocks?|marchandises?|caisse|commandes?|livraisons?)\b/g],
+  ["Finance & Comptabilité", /\b(?:factur\w*|comptab\w*|bancaires?|rapports? financiers?|declarations?|tresorerie)\b/g],
+  ["Fonction publique & Administration", /\b(?:courriers?|dossiers?|archives?|secretariat|appels|agenda|classe(?:r|ment))\b/g],
+  ["Tourisme & Hôtellerie", /\b(?:cuisine|plats|chambres?|restaurant|service en salle)\b/g],
+  ["Transport & Logistique", /\b(?:vehicules?|chargement|entrepot|itineraires?)\b/g],
+]
+function guessDomain(title: string, missions: string): [string, string] | null {
+  const t = norm(title)
+  const byTitle = TITLE_DOMAINS.find(([, re]) => re.test(t))
+  if (byTitle) return [byTitle[0], `D'après l'intitulé « ${title} ».`]
+  const m = norm(missions)
+  const best = TASK_DOMAINS.map(([d, re]) => [d, m.match(re) ?? []] as const).sort((a, b) => b[1].length - a[1].length)[0]
+  return best[1].length >= 2 ? [best[0], `D'après les tâches citées : ${[...new Set(best[1])].slice(0, 3).join(", ")}.`] : null
+}
+
+/** Numéro donné pour être contacté. Un numéro masqué ou un montant n'en est pas un. */
+export function findPhone(raw: string): string {
+  for (const line of raw.split(/\n|(?<=[.!?])\s/)) {
+    const m = /(?:\+|00)?\d(?:[\s.\-()]?\d){7,14}/.exec(line)
+    if (!m || /fcfa|\bf\b|cfa|euros?/i.test(line.slice(m.index + m[0].length, m.index + m[0].length + 8))) continue
+    if (/^(?:19|20)\d\d|\d{2}[.\-]\d{2}[.\-]20\d\d/.test(m[0])) continue
+    if (/tel|appel|whats|contact|numero|infoline|joindre|joignez|☎|📞|📲|\bau\s*$|:\s*$/i.test(norm(line.slice(0, m.index)) + line.slice(0, m.index).slice(-3)) || line.trim() === m[0]) return m[0].trim()
   }
-  return { values: Object.fromEntries(Object.entries(all).filter(([, x]) => x)) as Partial<PublicOffer>, notes }
+  return ""
+}
+
+const COUNTRY = new Map((countries as { id: string; label: string }[]).map((c) => [c.id, c.label]))
+const short = (s: string) => (s.length > 110 ? `${s.slice(0, 107).trimEnd()}…` : s)
+
+export type PublicReading = {
+  values: Partial<PublicOffer>
+  origins: Partial<Record<keyof PublicOffer, Origin>>
+  contact: Partial<PublicContact>
+  notes: string[]
+}
+
+export function readForPublicForm(raw: string, now = new Date()): PublicReading {
+  const { fields, notes } = extractOffer(raw, now)
+  const values: Partial<PublicOffer> = {}
+  const origins: PublicReading["origins"] = {}
+  const set = (k: keyof PublicOffer, value: string, kind: Origin["kind"], why: string) => {
+    if (!value) return
+    values[k] = value
+    origins[k] = { kind, why: short(why) }
+  }
+  const v = (k: keyof typeof fields) => fields[k]?.value ?? ""
+  const from = (k: keyof PublicOffer, f: keyof typeof fields, value = v(f)) => set(k, value, fields[f]?.confidence === "guess" ? "deduit" : "lu", fields[f]?.source ?? "")
+
+  from("titre", "title")
+  from("entreprise", "company")
+  const country = COUNTRY.get(v("countryId")) ?? ""
+  if (v("location")) from("localisation", "location", country && v("countryId") !== "intl" && !norm(v("location")).includes(norm(country)) ? `${v("location")}, ${country}` : v("location"))
+  else if (country) set("localisation", country, "deduit", fields.countryId?.source ?? "")
+  from("description", "description")
+  from("profil", "requirements")
+  from("salaire", "salary", v("salary").slice(0, 120))
+
+  if (v("type")) from("typeContrat", "type")
+  else if (values.titre) set("typeContrat", UNKNOWN_CHOICE, "deduit", "L'annonce ne dit pas quel contrat est proposé.")
+
+  const [post, postWhy] = position(v("title"), v("type"))
+  set("typePoste", post, "deduit", postWhy)
+
+  const known = DOMAINS[v("sector")]
+  const guess = known ? null : guessDomain(v("title"), v("description"))
+  if (known) set("domaine", known, "deduit", "D'après le métier et l'activité décrits.")
+  else if (guess) set("domaine", guess[0], "deduit", guess[1])
+
+  const text = v("requirements") || raw
+  const years = minimumYears(text)
+  const studies = studiesOption(text)
+  if (values.titre || values.profil) {
+    if (years !== null) set("anneesExperience", yearsOption(years), "lu", "Expérience minimale demandée dans l'annonce.")
+    else set("anneesExperience", UNKNOWN_CHOICE, "deduit", "L'annonce ne parle pas d'expérience.")
+    if (studies) set("niveauEtudes", studies, "lu", "Niveau le plus bas accepté par l'annonce.")
+    else set("niveauEtudes", UNKNOWN_CHOICE, "deduit", "L'annonce ne parle pas de diplôme.")
+    const byPost: Record<string, string> = { "C-Level": "Exécutif", Directeur: "Directeur", Responsable: "Manager", Stagiaire: "Junior" }
+    if (byPost[post]) set("niveau", byPost[post], "deduit", postWhy)
+    else if (years !== null) set("niveau", years < 2 ? "Junior" : years < 6 ? "Intermédiaire" : "Senior", "deduit", "D'après l'expérience demandée.")
+    else set("niveau", UNKNOWN_CHOICE, "deduit", "Ni l'intitulé ni l'expérience ne permettent de le dire.")
+  }
+
+  const today = now.toISOString().slice(0, 10)
+  if (v("expire") >= today) from("dateLimite", "expire")
+  else if (values.titre) set("dateLimite", new Date(now.getTime() + 30 * 86_400_000).toISOString().slice(0, 10), "propose", v("expire") ? "La date de l'annonce est passée : nous proposons 30 jours." : "Aucune date dans l'annonce : nous proposons 30 jours.")
+
+  const phone = findPhone(raw)
+  if (v("mail")) from("candidature", "mail")
+  else if (v("link") && !/wa\.me/.test(v("link"))) from("candidature", "link")
+  else if (phone) set("candidature", phone, "lu", "Numéro donné dans l'annonce.")
+  else {
+    const place = raw.split(/\n|(?<=[.!?])\s/).find((l) => /^(?:se presenter|depot des|a deposer|passez|venez|deposer)\b/.test(norm(l)) && l.length <= 200)
+    if (place) set("candidature", place.trim(), "lu", "Candidature sur place.")
+  }
+
+  const contact: PublicReading["contact"] = {}
+  if (v("mail")) contact.mailpro = v("mail")
+  if (phone) contact.numero = phone
+  const who = /(?:appel(?:ez|er)|contact(?:ez|er)|joindre|[ée]cri(?:vez|re) [àa]|demandez)\s+((?:M\.|Mr|Mme|Mlle|Monsieur|Madame)?\s?\p{Lu}[\p{L}'-]+(?:\s+\p{Lu}[\p{L}'-]+)?)\s+(?:au|sur|par)\b/u.exec(raw)?.[1] ?? /(?:^|[.\n]\s*)((?:Mme|M\.|Mr|Mlle)\s\p{Lu}[\p{L}'-]+(?:\s+\p{Lu}[\p{L}'-]+)?)\s*,/u.exec(raw)?.[1]
+  if (who) contact.noms = who.trim()
+  return { values, origins, contact, notes: notes.filter((n) => !/^Aucun e-mail ni site/.test(n)) }
+}
+
+/** Où envoyer les candidatures : e-mail, lien ou téléphone, quel que soit ce qui est saisi. */
+export function readChannel(value: string): { mail: string; lien: string; tel: string; surPlace: string } {
+  const s = value.trim()
+  const mail = /[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}/.exec(s)?.[0] ?? ""
+  const link = mail ? "" : (/https?:\/\/\S+/i.exec(s)?.[0] ?? (/^(?:www\.)?[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/i.test(s) && /[a-z]{2,}(?:\/|$)/i.test(s) ? `https://${s}` : ""))
+  const tel = !mail && !link && !/[a-z]{4}/i.test(s.replace(/whats?app|tel|telephone|t[ée]l[ée]phone|appel(?:er|ez)?|mobile/gi, "")) && s.replace(/\D/g, "").length >= 8 ? s : ""
+  return { mail, lien: link, tel, surPlace: mail || link || tel ? "" : s }
 }

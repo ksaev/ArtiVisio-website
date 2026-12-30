@@ -1,7 +1,8 @@
 // Modèles d'annonces : textes rédigés d'un bloc, messages WhatsApp, anglais, plusieurs postes… et 600 annonces générées.
 import { describe, expect, it } from "vitest"
 import { extractOffer, norm } from "@/lib/offer-extract"
-import { readForPublicForm } from "@/lib/offer-public-form"
+import { receiptEmail, teamEmail, type OfferSubmission } from "@/lib/offer-mail"
+import { DOMAINES, ETUDES, EXPERIENCES, NIVEAUX, TYPES_CONTRAT, TYPES_POSTE, findPhone, readChannel, readForPublicForm } from "@/lib/offer-public-form"
 import { reviewOffer } from "@/lib/offer-review"
 import { ADS } from "./fixtures/annonces"
 import { random, sample } from "./offer-generator"
@@ -54,7 +55,7 @@ const CASES: Case[] = [
   ["chefChantier", { title: "Chef de chantier", type: "CDD" }, "Commander les matériaux", "Permis B"],
   ["h01", { title: "Community manager freelance", type: "Freelance" }, "Organiser des lives"],
   ["h02", { title: "Coordonnateur(trice) de projet", company: "ONG Terre Verte", location: "Kaolack" }, "Superviser les animateurs", "Maîtrise du wolof"],
-  ["h03", { title: "Nounou sérieuse", company: "", salary: "70 mille par mois" }, "Laver le linge"],
+  ["h03", { title: "Nounou", company: "", salary: "70 mille par mois" }, "Laver le linge"],
   ["h04", { title: "Chauffeur poids lourd" }, undefined, "Savoir faire la petite mécanique"],
   ["h05", { title: "Chargé de clientèle particuliers", company: "Banque Atlantis Mali" }, "Suivre les impayés"],
   ["h06", { title: "Senior Backend Developer", company: "Paylink" }, "Review code", "Fluent English"],
@@ -125,28 +126,71 @@ describe("600 annonces générées", () => {
 })
 
 describe("formulaire public des recruteurs", () => {
-  it("remplit les listes du formulaire", () => {
-    const { values } = readForPublicForm(ADS.batiplus, NOW)
-    expect(values).toMatchObject({ titre: "Gestionnaire de stock", entreprise: "BATIPLUS SARL", localisation: "Bouaké", typePoste: "Employé", domaine: "Transport & Logistique", niveau: "Intermédiaire", anneesExperience: "2-3 ans", niveauEtudes: "Bac +2 (BTS, DUT)", mail: "rh@batiplus.ci", dateLimite: "2027-01-15" })
-    expect(values.description).toContain("Profil recherché :\n• Titulaire d'un BTS en logistique")
+  it("remplit tous les champs que l'annonce permet de connaître", () => {
+    const { values, origins, contact } = readForPublicForm(ADS.batiplus, NOW)
+    expect(values).toMatchObject({ titre: "Gestionnaire de stock", entreprise: "BATIPLUS SARL", localisation: "Bouaké, Côte d’Ivoire", typeContrat: "CDD", typePoste: "Employé", domaine: "Transport & Logistique", niveau: "Intermédiaire", anneesExperience: "2-3 ans", niveauEtudes: "Bac +2 (BTS, DUT)", candidature: "rh@batiplus.ci", dateLimite: "2027-01-15" })
+    expect(values.profil).toContain("Titulaire d'un BTS en logistique")
+    expect(origins.titre?.kind).toBe("lu")
+    expect(origins.niveau).toEqual({ kind: "deduit", why: "D'après l'expérience demandée." })
+    expect(contact.mailpro).toBe("rh@batiplus.ci")
   })
-  it("laisse vide ce que l'annonce ne dit pas", () => {
-    const { values, notes } = readForPublicForm(ADS.yamoussoukro, NOW)
+  it("déduit avec une raison, sans inventer l'employeur ni l'adresse", () => {
+    const { values, origins, contact, notes } = readForPublicForm(ADS.yamoussoukro, NOW)
     expect(values).not.toHaveProperty("entreprise")
-    expect(values).not.toHaveProperty("mail")
+    expect(values).toMatchObject({ domaine: "Commerce & Vente", typePoste: "Stagiaire", niveau: "Junior" })
+    expect(origins.domaine?.why).toContain("tâches")
+    expect(contact).toEqual({}) // numéro masqué
     expect(notes.length).toBeGreaterThan(3)
   })
-  it("n'utilise que des valeurs proposées par le formulaire", async () => {
-    const { readFileSync } = await import("node:fs")
-    const page = readFileSync("app/add-offres/page.tsx", "utf8")
+  it("sans date limite : 30 jours, présentés comme une proposition", () => {
+    const { values, origins } = readForPublicForm(ADS.h03, NOW)
+    expect([values.dateLimite, origins.dateLimite?.kind]).toEqual(["2027-01-29", "propose"])
+    expect([values.anneesExperience, values.typeContrat]).toEqual(["Non précisé", "Non précisé"])
+  })
+  it("annonce de deux lignes : ni salaire ni qualités dans le titre, pas de faux nom d'entreprise", () => {
+    const { values } = readForPublicForm("URGENT! Restaurant à Bouaké cherche serveuse dynamique et souriante, 45 000 F par mois, nourrie. Elle devra prendre les commandes et servir en salle. Appelez Mme Koné au 07 77 77 77 77.", NOW)
+    expect(values).toMatchObject({ titre: "Serveuse", salaire: "45 000 F par mois", domaine: "Tourisme & Hôtellerie", candidature: "07 77 77 77 77" })
+    expect(values).not.toHaveProperty("entreprise")
+  })
+  it("retrouve la personne à contacter", () => {
+    expect(readForPublicForm(ADS.k01, NOW).contact).toEqual({ noms: "Modou", numero: "77 123 45 67" })
+    expect(readForPublicForm(ADS.h09, NOW).contact).toEqual({ noms: "Mme Koné", numero: "0546464646" })
+    expect(findPhone("Salaire : 150 000 000 FCFA. Date : 12/01/2027.")).toBe("")
+  })
+  it("n'utilise que des valeurs proposées par les listes", () => {
     for (const text of Object.values(ADS)) {
-      const { values: x } = readForPublicForm(text, NOW)
-      for (const s of [x.typePoste, x.domaine, x.niveau, x.anneesExperience, x.niveauEtudes]) if (s) expect(page).toContain(`"${s}"`)
+      const { values: x, origins } = readForPublicForm(text, NOW)
+      for (const [v, list] of [[x.typePoste, TYPES_POSTE], [x.domaine, DOMAINES], [x.niveau, NIVEAUX], [x.anneesExperience, EXPERIENCES], [x.niveauEtudes, ETUDES], [x.typeContrat, TYPES_CONTRAT]] as const) if (v) expect(list).toContain(v)
+      expect(Object.keys(origins).sort()).toEqual(Object.keys(x).sort())
     }
   })
-  it("un texte déjà rangé reste identique quand on le relit", () => {
-    const once = readForPublicForm(ADS.batiplus, NOW).values.description!
-    const again = readForPublicForm(once, NOW).values.description!
-    for (const l of once.split("\n").filter((x) => x.startsWith("• "))) expect(again).toContain(l)
+  it("moyen de postuler : e-mail, lien, téléphone ou adresse", () => {
+    expect(readChannel("CV à rh@test.ci")).toMatchObject({ mail: "rh@test.ci", lien: "", tel: "" })
+    expect(readChannel("www.test.ci/emploi")).toMatchObject({ lien: "https://www.test.ci/emploi" })
+    expect(readChannel("WhatsApp 07 08 09 10 11")).toMatchObject({ tel: "WhatsApp 07 08 09 10 11", lien: "" })
+    expect(readChannel("Immeuble Alpha 2000, 3e étage")).toMatchObject({ surPlace: "Immeuble Alpha 2000, 3e étage" })
+  })
+})
+
+describe("e-mails", () => {
+  const form = (over: Partial<OfferSubmission> = {}): OfferSubmission => {
+    const { values: v } = readForPublicForm(ADS.batiplus, NOW)
+    return { titre: "", entreprise: "", localisation: "", typeContrat: "", typePoste: "", domaine: "", niveau: "", description: "", profil: "", salaire: "", anneesExperience: "", niveauEtudes: "", dateLimite: "", ...v, ...readChannel(v.candidature ?? ""), datePublication: "2026-12-30", enAvant: false, noms: "Awa Test", numero: "0700000000", mailpro: "awa@exemple.com", local: "", ...over }
+  }
+  const asText = (html: string) => html.replace(/<(?:br\/?|\/li|\/p|\/h\d|ul)>/g, "\n").replace(/<[^>]+>/g, "").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/^\s+/gm, "")
+  it("l'e-mail reçu, collé dans l'administration, redonne la même offre", () => {
+    const { v } = read(asText(teamEmail(form(), "AV-1").html))
+    expect([v("title"), v("company"), v("type"), v("countryId"), v("expire"), v("mail"), v("sector")]).toEqual(["Gestionnaire de stock", "BATIPLUS SARL", "CDD", "ci", "2027-01-15", "rh@batiplus.ci", "logistics"])
+    expect(v("description")).toContain("• Tenir les fiches de stock à jour")
+    expect(v("requirements")).toContain("Maîtriser Excel")
+    for (const secret of ["Awa", "0700000000", "awa@"]) expect(v("description") + v("requirements")).not.toContain(secret)
+  })
+  it("échappe ce que le visiteur a saisi", () => {
+    expect(teamEmail(form({ titre: "<img src=x>", profil: "<script>" }), "AV-1").html).not.toMatch(/<img|<script/)
+  })
+  it("l'accusé de réception annonce l'analyse et le contact", () => {
+    const { text, subject } = receiptEmail("AV-1")
+    expect(subject).toContain("AV-1")
+    expect(text).toMatch(/patienter[\s\S]*contacterons/)
   })
 })

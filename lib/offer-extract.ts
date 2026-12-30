@@ -620,7 +620,7 @@ function tidyCompany(value: string) {
 const unnamed = (c: string) => /^(?:societe|entreprise|compagnie|structure|start-?up|pme|multinationale|particulier|famille|mme|m|mr|mlle|dr|monsieur|madame)\b/.test(norm(c)) && (!/^\S+\s.*(?:\p{Lu}|\d)/u.test(c) || /^(?:mme|m|mr|mlle|dr|monsieur|madame)\b/.test(norm(c)) || /^\S+ (?:btp|it|rh)$/.test(norm(c)))
 const plausibleCompany = (c: string) =>
   !unnamed(c) && !/^(?:an?|the) \p{Ll}/iu.test(c) &&
-  c.length >= 2 && c.length <= 110 && c.split(/\s+/).length <= 13 && !/^((nous|on|vous|urgent|je|une?|notre|non|confidentiel(le)?|anonyme|avis|offres?|recrutement)\b|cabinet de recrutement$|entreprise( privee)?$|(bonjour|bonsoir|salut|hello|cc|slt|bjr|bsr)\b|(mon|ma|mes|our|the client|un client)\b|.*\b(je|nous|on)$)/.test(norm(c)) && !/@|https?:/.test(c)
+  !/^(?:(?:une?|le|la|l') ?)?(?:grande? |petite? )?(?:restaurant|hotel|boutique|magasin|pharmacie|salon(?: de (?:coiffure|beaute))?|clinique|ecole|maquis|bar|supermarche|garage|societe|cabinet|agence|famille|particulier|couple|atelier|boulangerie|pressing)(?: de la place)?$/.test(norm(c)) && c.length >= 2 && c.length <= 110 && c.split(/\s+/).length <= 13 && !/^((nous|on|vous|urgent|je|une?|notre|non|confidentiel(le)?|anonyme|avis|offres?|recrutement)\b|cabinet de recrutement$|entreprise( privee)?$|(bonjour|bonsoir|salut|hello|cc|slt|bjr|bsr)\b|(mon|ma|mes|our|the client|un client)\b|.*\b(je|nous|on)$)/.test(norm(c)) && !/@|https?:/.test(c)
 
 /** Aligne un nom sur la version la plus lisible (« un nom » → même nom ailleurs dans le texte). */
 const same = (a: string, b: string) => {
@@ -667,7 +667,9 @@ function findTitleCompany(lines: Line[], labels: Map<LabelKey, { value: string; 
       const client = /^(?:banque|entreprise|soci[ée]t[ée]|structure|ong|cabinet|groupe|multinationale|filiale|institution|startup|start-up|pme|industrie|usine|[ée]cole|clinique|h[ôo]tel)\b[^,]*,\s*(?:une?|des|un\(e\)|\(?\d{1,2}\)?)\s+(.+)$/i.exec(m[3])
       let t = (client ? client[1] : m[3])
         .split(/\s+(?:partout|en t[ée]l[ée]travail|pour (?!les? (?:jeunes|enfants))|afin|dans le cadre|bas[ée]+|à partir|a partir|qui|capable|connaissant|sachant|parlant|minimum|permis|âg[ée]|ayant|disposant|chez|au sein|en vue|expériment|to join|for our|based|with|à (?=\p{Lu})|en (?:CDI|CDD|stage))/u)[0]
-        .split(/[.;:!]\s|\s*,\s*(?=(?:pour|bas|dans|à|afin|en))/)[0]
+        .split(/[.;:!]\s|\s*,\s*(?=(?:pour|bas|dans|à|afin|en|\d|salaire|pay[ée]|nourri|log[ée]|blanchi|(?:disponible|libre|urgent)\b))/i)[0]
+        // « serveuse dynamique et souriante » : les qualités vont au profil, pas dans l'intitulé.
+        .replace(/(?<=\p{L}{4})(?:(?:\s*,\s*|\s+et\s+|\s+)(?:(?:tr[èe]s|bien)\s+)?(?:dynamiques?|s[ée]rieu(?:x|ses?)|motiv[ée]e?s?|souriante?s?|ponctuel(?:le)?s?|honn[êe]tes?|courageu(?:x|ses?)|rigoureu(?:x|ses?)|pr[ée]sentables?|respectueu(?:x|ses?)|disponibles?))+\s*$/iu, "")
       // « un réceptionniste, deux femmes de chambre et un cuisinier » : le premier poste, les autres sont signalés.
       const roles = t.split(/(?:\s*,\s*|\s+(?:et|ainsi qu['’])\s*)(?:d['’])?(?=(?:une?|deux|trois|quatre|cinq|six|\d{1,2}|des)\s+\p{L}{4})/iu)
       if (roles.length > 1 && roles.every((r) => r.length < 70 && !/(experience|formation|connaissance|diplome|voiture|moto|salaire|ordinateur|logement)/.test(norm(r)))) {
