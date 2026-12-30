@@ -38,3 +38,32 @@ model Newsletter {
   email     String   @unique
   createdAt DateTime @default(now())
 }
+
+/// Session ouverte depuis l'administration centrale (ArtiVisio Pro). Revérifiée toutes les 15 minutes, révocable à distance.
+model AdminSession {
+  id          String    @id
+  staffId     String
+  name        String
+  email       String
+  permissions String[]
+  checkedAt   DateTime  @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([staffId])
+  @@index([expiresAt])
+}
+
+/// Journal des connexions et opérations d'administration du site.
+model AdminLog {
+  id     String   @id @default(uuid())
+  at     DateTime @default(now())
+  who    String
+  action String
+  target String?
+  ip     String?
+
+  @@index([at])
+  @@index([action, at])
+}

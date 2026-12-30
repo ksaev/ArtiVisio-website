@@ -13,9 +13,15 @@ export default function AdminLogin() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [expired, setExpired] = useState(false)
+  const [centrale, setCentrale] = useState<string | null>(null)
 
   useEffect(() => {
     setExpired(new URLSearchParams(window.location.search).has("expired"))
+    // Lien vers la centrale : proposé seulement si la liaison est configurée.
+    fetch("/api/control/authentification", { credentials: "same-origin", cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setCentrale(typeof d?.centrale === "string" ? d.centrale : null))
+      .catch(() => {})
   }, [])
 
   async function submit(e: React.FormEvent) {
@@ -130,6 +136,11 @@ export default function AdminLogin() {
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Se connecter
           </button>
+          {centrale && (
+            <a href={centrale} className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold text-amber-900 ring-1 ring-[#e7dccf] hover:bg-white">
+              Passer par l&apos;administration centrale
+            </a>
+          )}
           <p className="mt-6 text-center text-xs text-[#a8927c]">Session de 2 heures · 5 essais par 15 minutes</p>
         </form>
       </div>

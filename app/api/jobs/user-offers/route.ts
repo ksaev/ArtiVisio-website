@@ -1,6 +1,7 @@
 // POST /api/jobs/user-offers : offre proposée par un recruteur (envoyée par e-mail pour validation)
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { sendToCentrale } from "@/lib/centrale";
 import {
   clientIp, cleanLine, cleanText, escapeHtml, escapeMultiline, isEmail, rateLimit, verifyRecaptcha,
 } from "@/lib/security";
@@ -101,6 +102,15 @@ export async function POST(req: NextRequest) {
       html: emailHtml,
     });
 
+    // E-mail parti : la proposition rejoint aussi la file commune, sans faire attendre le visiteur.
+    const details = Object.fromEntries(
+      Object.entries({
+        Entreprise: f.entreprise, Localisation: f.localisation, "Type de poste": f.typePoste, Domaine: f.domaine, Niveau: f.niveau,
+        Salaire: f.salaire, "Années d'expérience": f.anneesExperience, "Niveau d'études": f.niveauEtudes, "Date limite": f.dateLimite,
+        "Adresse de candidature": f.mail, "Mise en avant": f.enAvant ? "Oui" : "",
+      }).filter(([, v]) => v),
+    );
+    after(() => sendToCentrale({ kind: "offre", name: f.noms || f.entreprise, email: f.mailpro, phone: f.numero, subject: `${f.titre} (${f.entreprise})`.slice(0, 300), message: f.description, details }));
     return NextResponse.json({ success: true, message: "Offre envoyée et email transmis avec succès." });
   } catch (error) {
     console.error("Erreur lors de l'envoi de l'offre d'emploi :", error);

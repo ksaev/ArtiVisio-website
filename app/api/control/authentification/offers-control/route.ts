@@ -4,7 +4,8 @@
 // DELETE : ?id=… ou ?ids=1,2,3 (100 au plus)
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { getAdmin, requireAdmin } from "@/lib/auth"
+import { adminLabel, getAdmin, requireAdmin } from "@/lib/auth"
+import { adminLog } from "@/lib/admin-log"
 import { parseOfferInput } from "@/lib/offer-input"
 import { PRO_URL, SITE_URL } from "@/lib/site"
 
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const denied = await requireAdmin(request)
+  const denied = await requireAdmin(request, "artivisio.offres.ecrire")
   if (denied) return denied
 
   const body = await request.json().catch(() => null)
@@ -73,7 +74,7 @@ export async function PATCH(request: Request) {
   if (!id) return NextResponse.json({ error: "Id invalide" }, { status: 400 })
 
   try {
-    const existing = await prisma.jobOffer.findUnique({ where: { id }, select: { id: true, expire: true } })
+    const existing = await prisma.jobOffer.findUnique({ where: { id }, select: { id: true, title: true, expire: true } })
     if (!existing) return NextResponse.json({ error: "Offre introuvable" }, { status: 404 })
     const admin = await getAdmin(request)
 
@@ -86,6 +87,7 @@ export async function PATCH(request: Request) {
       expire.setUTCHours(23, 59, 59, 0)
       await prisma.jobOffer.update({ where: { id }, data: { expire } })
       console.info("[admin] offre prolongée", { id, days, by: admin?.email })
+      await adminLog(request, "site.offre.prolongation", adminLabel(admin), `${existing.title} (n° ${id}), + ${days} jours`)
       return NextResponse.json({ message: "Offre prolongée", expire })
     }
 
@@ -93,6 +95,7 @@ export async function PATCH(request: Request) {
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
     await prisma.jobOffer.update({ where: { id }, data: parsed.data })
     console.info("[admin] offre modifiée", { id, by: admin?.email })
+    await adminLog(request, "site.offre.modification", adminLabel(admin), `${parsed.data.title} (n° ${id})`)
     return NextResponse.json({ message: "Offre enregistrée" })
   } catch (error) {
     console.error("[offers-control PATCH]", error)
@@ -101,7 +104,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const denied = await requireAdmin(request)
+  const denied = await requireAdmin(request, "artivisio.offres.supprimer")
   if (denied) return denied
 
   const params = new URL(request.url).searchParams
@@ -118,6 +121,7 @@ export async function DELETE(request: Request) {
     if (count === 0) return NextResponse.json({ error: "Offre introuvable" }, { status: 404 })
     const admin = await getAdmin(request)
     console.info("[admin] offres supprimées", { ids, count, by: admin?.email })
+    await adminLog(request, "site.offre.suppression", adminLabel(admin), `${count} offre(s) : n° ${ids.join(", ")}`)
     return NextResponse.json({ message: count > 1 ? `${count} offres supprimées` : "Offre supprimée", count })
   } catch (error) {
     console.error("[offers-control DELETE]", error)

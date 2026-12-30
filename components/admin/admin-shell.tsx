@@ -7,12 +7,20 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AlertTriangle, ArrowUpRight, CheckCircle2, LayoutDashboard, LogOut, Menu, PlusCircle, ShieldCheck, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PRO_URL } from "@/lib/site"
+import type { AdminPermission } from "@/lib/centrale"
 
 /* ─────────────────────────── Notifications ─────────────────────────── */
 
 type Notice = { id: number; tone: "success" | "error"; text: string }
 const NoticeContext = createContext<(tone: Notice["tone"], text: string) => void>(() => {})
 export const useNotice = () => useContext(NoticeContext)
+
+/** Droits de la session, pour masquer ce qui serait refusé. Le contrôle réel est fait par le serveur. */
+const PermissionContext = createContext<AdminPermission[]>([])
+export const useCan = () => {
+  const permissions = useContext(PermissionContext)
+  return (p: AdminPermission) => permissions.includes(p)
+}
 
 /* ─────────────────────────── Requêtes ─────────────────────────── */
 
@@ -44,12 +52,12 @@ const ECOSYSTEM = [
 ]
 
 /** Contenu de la barre latérale, partagé entre l'écran large (fixe) et le menu mobile (tiroir). */
-function SidebarContent({ pathname, email, onLogout, onNavigate }: { pathname: string; email: string | null; onLogout: () => void; onNavigate?: () => void }) {
+function SidebarContent({ pathname, email, canWrite, centrale, onLogout, onNavigate }: { pathname: string; email: string | null; canWrite: boolean; centrale: string | null; onLogout: () => void; onNavigate?: () => void }) {
   return (
     <>
       <nav aria-label="Administration" className="min-h-0 flex-1 overflow-y-auto">
         <ul className="space-y-1">
-          {NAV.map(({ href, label, icon: Icon }) => {
+          {NAV.filter((n) => canWrite || n.href === "/admin/dashboard").map(({ href, label, icon: Icon }) => {
             const active = pathname === href
             return (
               <li key={href}>
@@ -70,7 +78,7 @@ function SidebarContent({ pathname, email, onLogout, onNavigate }: { pathname: s
         </ul>
         <p className="mt-8 px-3 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-[#a8927c]">Écosystème</p>
         <ul className="mt-2 space-y-1">
-          {ECOSYSTEM.map((l) => (
+          {[...ECOSYSTEM, ...(centrale ? [{ href: centrale, label: "Administration centrale" }] : [])].map((l) => (
             <li key={l.href}>
               <a
                 href={l.href}
@@ -122,6 +130,9 @@ function Brand() {
 export default function AdminShell({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
   const pathname = usePathname()
   const [email, setEmail] = useState<string | null>(null)
+  const [permissions, setPermissions] = useState<AdminPermission[]>([])
+  const [centrale, setCentrale] = useState<string | null>(null)
+  const canWrite = permissions.includes("artivisio.offres.ecrire")
   const [notices, setNotices] = useState<Notice[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
   const seq = useRef(0)
@@ -129,7 +140,11 @@ export default function AdminShell({ title, subtitle, actions, children }: { tit
   useEffect(() => {
     adminFetch("/api/control/authentification")
       .then((r) => r.json())
-      .then((d) => setEmail(d?.email ?? null))
+      .then((d) => {
+        setEmail(d?.email ?? null)
+        setCentrale(typeof d?.centrale === "string" ? d.centrale : null)
+        setPermissions(Array.isArray(d?.permissions) ? d.permissions : [])
+      })
       .catch(() => {})
   }, [])
 
@@ -158,13 +173,14 @@ export default function AdminShell({ title, subtitle, actions, children }: { tit
   }
 
   return (
+    <PermissionContext.Provider value={permissions}>
     <NoticeContext.Provider value={push}>
       <div className="min-h-screen bg-[#f7f3ee] text-[#2b2016]">
         {/* Barre latérale fixe (écran large) : toujours visible, hauteur de l'écran, défilement interne si besoin. */}
         <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-[#1f150d] px-5 py-6 text-[#f5ebdf] lg:flex">
           <Brand />
           <div className="mt-10 flex min-h-0 flex-1 flex-col">
-            <SidebarContent pathname={pathname} email={email} onLogout={logout} />
+            <SidebarContent pathname={pathname} email={email} canWrite={canWrite} centrale={centrale} onLogout={logout} />
           </div>
         </aside>
 
@@ -172,9 +188,11 @@ export default function AdminShell({ title, subtitle, actions, children }: { tit
         <div className="sticky top-0 z-40 flex items-center justify-between gap-3 bg-[#1f150d] px-4 py-3 text-[#f5ebdf] sm:px-6 lg:hidden">
           <Brand />
           <div className="flex items-center gap-2">
-            <Link href="/admin/dashboard/create-offer" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-amber-600 px-3.5 text-xs font-semibold text-white">
-              <PlusCircle className="h-4 w-4" aria-hidden="true" /> <span className="hidden min-[400px]:inline">Publier</span>
-            </Link>
+            {canWrite && (
+              <Link href="/admin/dashboard/create-offer" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-amber-600 px-3.5 text-xs font-semibold text-white">
+                <PlusCircle className="h-4 w-4" aria-hidden="true" /> <span className="hidden min-[400px]:inline">Publier</span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
@@ -205,7 +223,7 @@ export default function AdminShell({ title, subtitle, actions, children }: { tit
                 </button>
               </div>
               <div className="mt-8 flex min-h-0 flex-1 flex-col">
-                <SidebarContent pathname={pathname} email={email} onLogout={logout} onNavigate={() => setMenuOpen(false)} />
+                <SidebarContent pathname={pathname} email={email} canWrite={canWrite} centrale={centrale} onLogout={logout} onNavigate={() => setMenuOpen(false)} />
               </div>
             </div>
           </div>
@@ -248,6 +266,18 @@ export default function AdminShell({ title, subtitle, actions, children }: { tit
         </div>
       </div>
     </NoticeContext.Provider>
+    </PermissionContext.Provider>
+  )
+}
+
+/** Bouton « Publier une offre » : absent pour un accès en lecture seule. */
+export function PublishButton() {
+  const can = useCan()
+  if (!can("artivisio.offres.ecrire")) return null
+  return (
+    <Link href="/admin/dashboard/create-offer" className="inline-flex h-10 items-center gap-2 rounded-full bg-amber-700 px-4 text-sm font-semibold text-white hover:bg-amber-800">
+      <PlusCircle className="h-4 w-4" /> Publier une offre
+    </Link>
   )
 }
 

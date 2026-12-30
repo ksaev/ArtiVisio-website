@@ -1,11 +1,12 @@
 // POST /api/control/authentification/offres : création d'une offre (administrateur uniquement)
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { getAdmin, requireAdmin } from "@/lib/auth"
+import { adminLabel, getAdmin, requireAdmin } from "@/lib/auth"
+import { adminLog } from "@/lib/admin-log"
 import { parseOfferInput } from "@/lib/offer-input"
 
 export async function POST(request: Request) {
-  const denied = await requireAdmin(request)
+  const denied = await requireAdmin(request, "artivisio.offres.ecrire")
   if (denied) return denied
 
   try {
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
     const offer = await prisma.jobOffer.create({ data: { ...parsed.data, posted: new Date() } })
     const admin = await getAdmin(request)
     console.info("[admin] offre créée", { id: offer.id, by: admin?.email })
+    await adminLog(request, "site.offre.creation", adminLabel(admin), `${parsed.data.title} (n° ${offer.id})`)
 
     return NextResponse.json({ message: "Offre créée avec succès.", offer: { id: offer.id } }, { status: 201 })
   } catch (error) {

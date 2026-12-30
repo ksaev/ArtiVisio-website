@@ -6,9 +6,12 @@
 // - Session liée au compte : le jeton contient une empreinte du mot de passe haché. Changer le mot
 //   de passe ou supprimer le compte invalide immédiatement toutes les sessions ouvertes.
 // - Toute requête qui modifie des données doit venir du site lui-même (contrôle d'origine).
+// - Session ouverte depuis l'administration centrale : le jeton porte l'identifiant d'une AdminSession, relue en base
+//   à chaque requête (révocation immédiate) et revérifiée auprès d'ArtiVisio Pro toutes les 15 minutes.
 // - Fail closed : sans JWT_SECRET robuste (32 caractères minimum), aucune session.
 import { jwtVerify, SignJWT, type JWTPayload } from "jose"
 import { NextResponse } from "next/server"
+import { centraleReady, ALL_PERMISSIONS, callPro, parseIdentity, type AdminPermission, type StaffIdentity } from "@/lib/centrale"
 
 export const ADMIN_COOKIE = process.env.NODE_ENV === "production" ? "__Host-av_admin" : "av_admin"
 /** Ancien nom de cookie, effacé à la connexion et à la déconnexion. */
@@ -18,8 +21,20 @@ const ALG = "HS256"
 const ISSUER = "artivisio.com"
 const AUDIENCE = "artivisio-admin"
 
-export type AdminPayload = JWTPayload & { email: string; role: string; fp: string }
-export type AdminIdentity = { email: string; role: string }
+/** Session ouverte depuis la centrale : 8 h au plus, revérifiée toutes les 15 minutes. */
+export const CENTRALE_SESSION_SECONDS = 8 * 60 * 60
+export const CENTRALE_CHECK_MS = 15 * 60 * 1000
+
+export type AdminPayload = JWTPayload & { email: string; role: string; fp?: string; sid?: string }
+export type AdminIdentity = { email: string; role: string; name: string; permissions: AdminPermission[]; via: "mot-de-passe" | "centrale"; sid?: string }
+
+/**
+ * Connexion par mot de passe : tous les comptes du site par défaut ; si ADMIN_RESCUE_EMAIL est défini,
+ * uniquement ce compte de secours (les autres passent par la centrale, leurs sessions ouvertes sont coupées).
+ */
+export const rescueOnly = () => Boolean(process.env.ADMIN_RESCUE_EMAIL?.trim())
+export const passwordLoginAllowed = (email: string) =>
+  !rescueOnly() || email.toLowerCase() === process.env.ADMIN_RESCUE_EMAIL!.trim().toLowerCase()
 
 function getSecret(): Uint8Array | null {
   const secret = process.env.JWT_SECRET
@@ -54,13 +69,61 @@ export async function signAdminToken(email: string, role: string, passwordHash: 
     .sign(secret)
 }
 
+/** Ouvre une session certifiée par la centrale et renvoie son jeton. */
+export async function openCentraleSession(identity: StaffIdentity): Promise<string | null> {
+  const secret = getSecret()
+  if (!secret) return null
+  const { prisma } = await import("@/lib/prisma")
+  const id = crypto.randomUUID()
+  const now = Date.now()
+  await prisma.adminSession.deleteMany({ where: { expiresAt: { lt: new Date(now - 30 * 86_400_000) } } })
+  await prisma.adminSession.create({ data: { id, ...identity, checkedAt: new Date(now), expiresAt: new Date(now + CENTRALE_SESSION_SECONDS * 1000) } })
+  return new SignJWT({ email: identity.email, role: "admin", sid: id })
+    .setProtectedHeader({ alg: ALG })
+    .setIssuer(ISSUER)
+    .setAudience(AUDIENCE)
+    .setJti(id)
+    .setIssuedAt()
+    .setExpirationTime(`${CENTRALE_SESSION_SECONDS}s`)
+    .sign(secret)
+}
+
+async function centraleIdentity(sid: string): Promise<AdminIdentity | null> {
+  if (!centraleReady()) return null // liaison retirée : ces sessions s'arrêtent aussitôt
+  const { prisma } = await import("@/lib/prisma")
+  const s = await prisma.adminSession.findUnique({ where: { id: sid } })
+  const now = new Date()
+  if (!s || s.revokedAt || s.expiresAt <= now) return null
+  let { name, email } = s
+  let permissions = ALL_PERMISSIONS.filter((p) => s.permissions.includes(p))
+  if (now.getTime() - s.checkedAt.getTime() > CENTRALE_CHECK_MS) {
+    const { status, data } = await callPro("/api/centrale/verification", { staffId: s.staffId })
+    // Pro injoignable : accès refusé, sans fermer la session (elle reprend dès que Pro répond).
+    if (status !== 200) return null
+    const fresh = (data as { active?: boolean } | null)?.active ? parseIdentity(data) : null
+    if (!fresh || fresh.staffId !== s.staffId) {
+      await prisma.adminSession.updateMany({ where: { id: sid, revokedAt: null }, data: { revokedAt: now } })
+      return null
+    }
+    // Une révocation arrivée pendant la vérification l'emporte.
+    const { count } = await prisma.adminSession.updateMany({
+      where: { id: sid, revokedAt: null },
+      data: { checkedAt: now, name: fresh.name, email: fresh.email, permissions: fresh.permissions },
+    })
+    if (count !== 1) return null
+    ;({ name, email, permissions } = fresh)
+  }
+  return permissions.length ? { email, name, role: "admin", permissions, via: "centrale", sid } : null
+}
+
 /** Vérifie signature, émetteur, audience et expiration (sans base : utilisable dans proxy.ts). */
 export async function verifyToken(token: string): Promise<AdminPayload | null> {
   const secret = getSecret()
   if (!secret) return null
   try {
     const { payload } = await jwtVerify(token, secret, { algorithms: [ALG], issuer: ISSUER, audience: AUDIENCE })
-    if (typeof payload.email !== "string" || typeof payload.role !== "string" || typeof payload.fp !== "string") return null
+    if (typeof payload.email !== "string" || typeof payload.role !== "string") return null
+    if (typeof payload.fp !== "string" && typeof payload.sid !== "string") return null
     return payload as AdminPayload
   } catch {
     return null
@@ -116,6 +179,8 @@ export async function getAdmin(req: Request): Promise<AdminIdentity | null> {
   const payload = await verifyToken(token)
   if (!payload || payload.role !== "admin") return null
   try {
+    if (payload.sid) return await centraleIdentity(payload.sid)
+    if (!payload.fp || !passwordLoginAllowed(payload.email)) return null
     const { prisma } = await import("@/lib/prisma")
     const account = await prisma.administrateur.findUnique({
       where: { email: payload.email },
@@ -123,18 +188,21 @@ export async function getAdmin(req: Request): Promise<AdminIdentity | null> {
     })
     if (!account || account.role !== "admin") return null
     if (!safeEqual(await fingerprint(account.password), payload.fp)) return null
-    return { email: account.email, role: account.role }
+    return { email: account.email, name: account.email, role: account.role, permissions: ALL_PERMISSIONS, via: "mot-de-passe" }
   } catch (error) {
     console.error("[auth] vérification de session impossible", error)
     return null
   }
 }
 
+/** Auteur affiché dans le journal d'administration. */
+export const adminLabel = (a: AdminIdentity | null) => (!a ? "inconnu" : a.name === a.email ? a.email : `${a.name} (${a.email})`)
+
 /**
  * À appeler en tête de chaque route d'administration. Renvoie une réponse d'erreur
- * (401 sans session, 403 si une modification vient d'un autre site), sinon null.
+ * (401 sans session, 403 si une modification vient d'un autre site ou si le droit manque), sinon null.
  */
-export async function requireAdmin(req: Request): Promise<NextResponse | null> {
+export async function requireAdmin(req: Request, permission: AdminPermission = "artivisio.offres.lire"): Promise<NextResponse | null> {
   const method = req.method.toUpperCase()
   if (method !== "GET" && method !== "HEAD" && !isSameOrigin(req)) {
     console.warn("[admin] requête refusée : origine étrangère", { method, url: req.url })
@@ -143,6 +211,9 @@ export async function requireAdmin(req: Request): Promise<NextResponse | null> {
   const admin = await getAdmin(req)
   if (!admin) {
     return NextResponse.json({ error: "Authentification requise." }, { status: 401, headers: { "Cache-Control": "no-store" } })
+  }
+  if (!admin.permissions.includes(permission)) {
+    return NextResponse.json({ error: "Votre accès ne permet pas cette opération." }, { status: 403, headers: { "Cache-Control": "no-store" } })
   }
   return null
 }

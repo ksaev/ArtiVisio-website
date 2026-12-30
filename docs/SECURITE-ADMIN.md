@@ -1,6 +1,6 @@
 # Administration d'artivisio.com : sécurité et liaison ArtiVisio Pro
 
-Mis à jour le 1er décembre 2026.
+Mis à jour le 30 décembre 2026.
 
 ## 1. Session administrateur
 
@@ -50,3 +50,19 @@ const feed = JSON.parse(raw)
 Ce que cela garantit : les offres importées par Pro viennent bien d'artivisio.com et n'ont pas été modifiées en route. Une réponse rejouée plus de 5 minutes après est refusée.
 
 Limite connue : le flux reste public (le site l'utilise lui-même) et contient l'e-mail de candidature saisi par l'employeur, qui est de toute façon affiché sur l'offre.
+
+## 3. Administration centrale (ArtiVisio Pro)
+
+Guide complet de mise en service et de retour arrière : `docs/19-ADMINISTRATION-CENTRALE.md` dans ArtiVisio Pro.
+
+| Variable | Rôle |
+|---|---|
+| `CENTRAL_LINK_SECRET` | 32 caractères minimum, même valeur que dans Pro. Absente : la liaison est fermée et le site fonctionne comme avant |
+| `ADMIN_RESCUE_EMAIL` | Facultative. Seul ce compte garde la connexion par mot de passe. À définir après avoir vérifié le passage depuis la centrale |
+| `CENTRAL_PRO_URL` | Tests locaux uniquement |
+
+- Une session ouverte depuis la centrale est enregistrée (`AdminSession`), limitée aux droits de la personne et revérifiée auprès de Pro toutes les 15 minutes.
+- Un éditeur ne peut pas supprimer une offre : la route répond 403, le bouton n'est pas affiché.
+- Connexions et opérations sont enregistrées dans `AdminLog`. Si le journal est indisponible, l'opération aboutit quand même et l'erreur est notée dans les journaux du serveur.
+- Tables : exécuter `prisma/migrations/20261230200000_administration_centrale/migration.sql` avec `prisma db execute`, pas `migrate deploy`.
+- Le flux `/api/jobs/get-offers` n'a pas changé.

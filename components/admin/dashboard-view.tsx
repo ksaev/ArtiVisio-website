@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils"
 import { offerDecisions, sectorYield } from "@/lib/offer-decisions"
 import { countryLabel, jobPath, sectorLabel } from "@/lib/jobs"
-import { ConfirmDialog, adminFetch, useNotice } from "./admin-shell"
+import { ConfirmDialog, adminFetch, useNotice, useCan } from "./admin-shell"
 
 type Offer = {
   id: number
@@ -66,6 +66,9 @@ const daysTo = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now())
 
 export default function DashboardView() {
   const notify = useNotice()
+  const can = useCan()
+  const canWrite = can("artivisio.offres.ecrire")
+  const canDelete = can("artivisio.offres.supprimer")
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState(false)
   const [tab, setTab] = useState<Tab>("open")
@@ -244,7 +247,7 @@ export default function DashboardView() {
             </div>
           </div>
 
-          {tab === "closed" && selected.size > 0 && (
+          {canDelete && tab === "closed" && selected.size > 0 && (
             <div className="flex items-center justify-between gap-3 border-b border-[#efe6db] bg-red-50/60 px-4 py-2.5 text-sm">
               <span>{selected.size} offre(s) sélectionnée(s)</span>
               <button
@@ -264,7 +267,7 @@ export default function DashboardView() {
             </p>
           ) : (
             <ul className="divide-y divide-[#f2ebe2]">
-              {tab === "closed" && (
+              {canDelete && tab === "closed" && (
                 <li className="flex items-center gap-3 bg-[#fbf8f4] px-4 py-2 text-xs text-[#7a6554]">
                   <input
                     type="checkbox"
@@ -283,7 +286,7 @@ export default function DashboardView() {
                 return (
                   <li key={o.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center">
                     <div className="flex min-w-0 flex-1 items-start gap-3">
-                      {tab === "closed" && (
+                      {canDelete && tab === "closed" && (
                         <input
                           type="checkbox"
                           aria-label={`Sélectionner ${o.title}`}
@@ -318,6 +321,7 @@ export default function DashboardView() {
                       <IconLink href={jobPath(o)} label="Voir sur le site" external>
                         <ExternalLink className="h-4 w-4" />
                       </IconLink>
+                      {canWrite && (<>
                       <IconLink href={`/admin/dashboard/offres/${o.id}`} label="Modifier">
                         <Pencil className="h-4 w-4" />
                       </IconLink>
@@ -339,7 +343,8 @@ export default function DashboardView() {
                           <option value="30">+ 30 jours</option>
                         </select>
                       </label>
-                      <button
+                      </>)}
+                      {canDelete && <button
                         type="button"
                         onClick={() => setConfirm({ ids: [o.id], label: `« ${o.title} »` })}
                         disabled={busy === o.id}
@@ -347,7 +352,7 @@ export default function DashboardView() {
                         className="flex h-9 w-9 items-center justify-center rounded-full text-red-600 ring-1 ring-[#e7dccf] hover:bg-red-50 hover:ring-red-200 disabled:opacity-50"
                       >
                         <Trash2 className="h-4 w-4" />
-                      </button>
+                      </button>}
                     </div>
                   </li>
                 )

@@ -1,6 +1,7 @@
 // POST /api/contact : message du formulaire de contact
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { sendToCentrale } from "@/lib/centrale";
 import {
   clientIp, cleanLine, cleanText, escapeHtml, escapeMultiline, isEmail, rateLimit, verifyRecaptcha,
 } from "@/lib/security";
@@ -57,6 +58,8 @@ export async function POST(req: NextRequest) {
         <p><strong>Message :</strong><br/>${escapeMultiline(message)}</p>`,
     });
 
+    // E-mail parti : la demande rejoint aussi la file commune, sans faire attendre le visiteur.
+    after(() => sendToCentrale({ kind: "contact", name: `${firstName} ${lastName}`, email, subject: subject || "Message du site", message }));
     return NextResponse.json({ success: true, message: "Email envoyé avec succès" });
   } catch (error) {
     console.error("Erreur lors de l'envoi de l'email :", error);

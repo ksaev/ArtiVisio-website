@@ -14,7 +14,7 @@ function normalizeText(text: string) {
 }
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin(req);
+  const denied = await requireAdmin(req, "artivisio.offres.ecrire");
   if (denied) return denied;
 
   try {

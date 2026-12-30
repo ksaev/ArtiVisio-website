@@ -3,11 +3,12 @@
 // le client ne peut plus choisir le texte, l'URL ni les destinataires.
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/auth";
+import { adminLabel, getAdmin, requireAdmin } from "@/lib/auth";
+import { adminLog } from "@/lib/admin-log";
 import { SITE_URL } from "@/lib/security";
 
 export async function POST(req: Request) {
-  const denied = await requireAdmin(req);
+  const denied = await requireAdmin(req, "artivisio.offres.ecrire");
   if (denied) return denied;
 
   const restApiKey = process.env.ONESIGNAL_REST_API_KEY;
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
       console.error("Erreur OneSignal:", await response.text());
       return NextResponse.json({ error: "Notification échouée" }, { status: 502 });
     }
+    await adminLog(req, "site.notification", adminLabel(await getAdmin(req)), `${offer.title} (n° ${offer.id})`);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Erreur notification:", error);

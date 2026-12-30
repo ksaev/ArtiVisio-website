@@ -8,10 +8,14 @@ import {
   ADMIN_SESSION_SECONDS,
   LEGACY_ADMIN_COOKIE,
   adminCookie,
+  adminLabel,
   getAdmin,
   isSameOrigin,
+  passwordLoginAllowed,
   signAdminToken,
 } from "@/lib/auth"
+import { adminLog } from "@/lib/admin-log"
+import { centraleReady, centraleUrl } from "@/lib/centrale"
 import { clientIp, rateLimit, resetRateLimit } from "@/lib/security"
 
 // Empreinte factice : le temps de réponse est le même que l'e-mail existe ou non.
@@ -48,7 +52,8 @@ export async function POST(req: Request) {
     const user = await prisma.administrateur.findUnique({ where: { email } })
     const isValidPassword = await compare(password, user?.password ?? DUMMY_HASH)
 
-    if (!user || !isValidPassword || user.role !== "admin") {
+    if (!user || !isValidPassword || user.role !== "admin" || !passwordLoginAllowed(email)) {
+      await adminLog(req, "site.connexion.refus", maskEmail(email))
       console.warn("[admin] connexion refusée", { email: maskEmail(email), ip })
       return NextResponse.json({ message: "E-mail ou mot de passe incorrect." }, { status: 401 })
     }
@@ -59,6 +64,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Erreur serveur." }, { status: 500 })
     }
 
+    await adminLog(req, "site.connexion", user.email)
     resetRateLimit(`login:email:${email}`)
     console.info("[admin] connexion réussie", { email: maskEmail(email), ip })
 
@@ -74,12 +80,18 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   const admin = await getAdmin(req)
-  if (!admin) return NextResponse.json({ authenticated: false }, { status: 401, headers: NO_STORE })
-  return NextResponse.json({ authenticated: true, email: admin.email }, { headers: NO_STORE })
+  const centrale = centraleReady() ? centraleUrl() : null
+  if (!admin) return NextResponse.json({ authenticated: false, centrale }, { status: 401, headers: NO_STORE })
+  return NextResponse.json({ authenticated: true, email: admin.email, name: admin.name, permissions: admin.permissions, via: admin.via, centrale }, { headers: NO_STORE })
 }
 
 export async function DELETE(req: Request) {
   if (!isSameOrigin(req)) return NextResponse.json({ message: "Origine refusée." }, { status: 403 })
+  const admin = await getAdmin(req)
+  if (admin) {
+    if (admin.sid) await prisma.adminSession.updateMany({ where: { id: admin.sid }, data: { revokedAt: new Date() } }).catch(() => undefined)
+    await adminLog(req, "site.deconnexion", adminLabel(admin))
+  }
   const response = NextResponse.json({ success: true }, { headers: NO_STORE })
   response.cookies.set(adminCookie("", 0))
   response.cookies.set({ name: LEGACY_ADMIN_COOKIE, value: "", path: "/", maxAge: 0 })
