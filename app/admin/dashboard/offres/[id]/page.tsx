@@ -4,16 +4,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useEffect, useState } from "react"
 import AdminShell, { adminFetch } from "@/components/admin/admin-shell"
-import OfferForm, { type OfferFormValues } from "@/components/admin/offer-form"
-
-/** Les exigences sont stockées en texte (une par ligne) ou en tableau JSON selon l'ancienneté de l'offre. */
-function requirementsText(raw: string) {
-  try {
-    const parsed = JSON.parse(raw)
-    if (Array.isArray(parsed)) return parsed.map(String).join("\n")
-  } catch {}
-  return raw ?? ""
-}
+import OfferForm, { toFormValues, type OfferFormValues } from "@/components/admin/offer-form"
 
 export default function EditOfferPage() {
   const { id } = useParams<{ id: string }>()
@@ -30,20 +21,7 @@ export default function EditOfferPage() {
       .then(async (res) => {
         if (!res.ok) throw new Error()
         const { offer } = await res.json()
-        setInitial({
-          title: offer.title ?? "",
-          company: offer.company ?? "",
-          location: offer.location ?? "",
-          countryId: offer.countryId ?? "",
-          salary: offer.salary ?? "",
-          type: offer.type === "Non precisé" ? "" : offer.type ?? "",
-          sector: offer.sector ?? "",
-          expire: String(offer.expire).slice(0, 10),
-          mail: offer.mail ?? "",
-          link: offer.link ?? "",
-          description: offer.description ?? "",
-          requirements: requirementsText(offer.requirements),
-        })
+        setInitial(toFormValues(offer))
       })
       .catch(() => setMissing(true))
   }, [offerId])

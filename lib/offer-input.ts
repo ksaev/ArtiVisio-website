@@ -3,8 +3,7 @@
 import { cleanLine, cleanText, isEmail, safeHttpUrl } from "@/lib/security"
 import countries from "@/data/countries_full.json"
 import sectors from "@/data/sectors.json"
-
-export const CONTRACT_TYPES = ["CDI", "CDD", "CDDI", "Stage", "Freelance", "Consultant", "Volontariat", "Non precisé"] as const
+import { CONTRACT_TYPES } from "@/lib/offer-lexicon"
 
 const COUNTRY_IDS = new Set(countries.map((c) => c.id).filter((id) => id !== "all"))
 const SECTOR_IDS = new Set(sectors.map((s) => s.id).filter((id) => id !== "all"))
@@ -49,7 +48,7 @@ export function parseOfferInput(raw: unknown): ParseResult {
   if (!SECTOR_IDS.has(sector)) return { ok: false, error: "Secteur inconnu." }
 
   const type = cleanLine(data.type, 60) || "Non precisé"
-  if (!(CONTRACT_TYPES as readonly string[]).includes(type)) return { ok: false, error: "Type de contrat inconnu." }
+  if (!CONTRACT_TYPES.includes(type)) return { ok: false, error: "Type de contrat inconnu." }
 
   // Date au format AAAA-MM-JJ (champ date) : fin de journée, heure d'Abidjan (UTC).
   const expireRaw = cleanLine(data.expire, 40)

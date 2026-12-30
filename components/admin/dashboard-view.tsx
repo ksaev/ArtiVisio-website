@@ -3,8 +3,9 @@
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
-  AlertTriangle,
+  ArrowRight,
   CalendarPlus,
+  Copy,
   ExternalLink,
   Link2,
   MousePointerClick,
@@ -17,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { offerDecisions, sectorYield } from "@/lib/offer-decisions"
 import { countryLabel, jobPath, sectorLabel } from "@/lib/jobs"
 import { ConfirmDialog, adminFetch, useNotice } from "./admin-shell"
 
@@ -34,6 +36,8 @@ type Offer = {
   countryId: string
   clickCount: number | null
   shareCount: number | null
+  description: string
+  requirements: string
 }
 type Data = {
   offers: Offer[]
@@ -50,6 +54,12 @@ type Data = {
   pro: { feedUrl: string; proUrl: string; signed: boolean; exposedOpen: number }
 }
 type Tab = "open" | "soon" | "closed"
+type Sort = "recent" | "expire" | "clicks"
+const SORTS: Record<Sort, (a: Offer, b: Offer) => number> = {
+  recent: (a, b) => b.posted.localeCompare(a.posted),
+  expire: (a, b) => a.expire.localeCompare(b.expire),
+  clicks: (a, b) => (b.clickCount ?? 0) - (a.clickCount ?? 0),
+}
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" })
 const daysTo = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000)
@@ -60,6 +70,7 @@ export default function DashboardView() {
   const [error, setError] = useState(false)
   const [tab, setTab] = useState<Tab>("open")
   const [q, setQ] = useState("")
+  const [sort, setSort] = useState<Sort>("recent")
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [confirm, setConfirm] = useState<{ ids: number[]; label: string } | null>(null)
   const [busy, setBusy] = useState<number | "bulk" | null>(null)
@@ -80,7 +91,7 @@ export default function DashboardView() {
 
   const lists = useMemo(() => {
     const now = Date.now()
-    const offers = data?.offers ?? []
+    const offers = [...(data?.offers ?? [])].sort(SORTS[sort])
     const needle = q.trim().toLowerCase()
     const match = (o: Offer) => !needle || `${o.title} ${o.company} ${o.location}`.toLowerCase().includes(needle)
     const open = offers.filter((o) => new Date(o.expire).getTime() >= now)
@@ -89,7 +100,7 @@ export default function DashboardView() {
       soon: open.filter((o) => daysTo(o.expire) <= 7).filter(match),
       closed: offers.filter((o) => new Date(o.expire).getTime() < now).filter(match),
     }
-  }, [data, q])
+  }, [data, q, sort])
   const rows = lists[tab]
 
   useEffect(() => setSelected(new Set()), [tab, q])
@@ -139,6 +150,9 @@ export default function DashboardView() {
   if (!data) return <DashboardSkeleton />
 
   const { stats, pro } = data
+  const decisions = offerDecisions(data.offers)
+  const yields = sectorYield(data.offers)
+  const maxYield = Math.max(1, ...yields.map((y) => y.average))
   const maxSector = Math.max(1, ...stats.offersBySector.map((s) => s.count))
   const top = [...data.offers].sort((a, b) => (b.clickCount ?? 0) - (a.clickCount ?? 0)).slice(0, 5).filter((o) => (o.clickCount ?? 0) > 0)
 
@@ -153,29 +167,36 @@ export default function DashboardView() {
         <Kpi label="Partages" value={stats.totalShares} icon={Share2} />
       </section>
 
-      {/* Alertes */}
-      {(stats.activeCount === 0 || stats.noApplyChannel > 0 || stats.closingSoon > 0) && (
-        <section aria-label="À traiter" className="space-y-2">
-          {stats.activeCount === 0 && (
-            <Alert>
-              Aucune offre ouverte : la page Offres d&apos;emploi et ArtiVisio Pro n&apos;affichent rien de nouveau.{" "}
-              <Link href="/admin/dashboard/create-offer" className="font-semibold underline">Publier une offre</Link>
-            </Alert>
-          )}
-          {stats.noApplyChannel > 0 && <Alert>{stats.noApplyChannel} offre(s) ouverte(s) sans e-mail ni lien de candidature.</Alert>}
-          {stats.closingSoon > 0 && (
-            <Alert tone="info">
-              {stats.closingSoon} offre(s) se clôturent dans les 7 jours.{" "}
-              <button type="button" onClick={() => setTab("soon")} className="font-semibold underline">Les voir</button>
-            </Alert>
-          )}
+      {/* Décisions à prendre, la plus urgente d'abord */}
+      {stats.activeCount === 0 ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+          <p>Aucune offre ouverte : la page Offres d&apos;emploi et ArtiVisio Pro n&apos;affichent rien de nouveau.</p>
+          <Link href="/admin/dashboard/create-offer" className="font-semibold underline">Publier une offre</Link>
         </section>
-      )}
+      ) : decisions.length > 0 ? (
+        <section aria-labelledby="decisions-title" className="rounded-2xl border border-[#e7dccf] bg-white">
+          <h2 id="decisions-title" className="px-5 pb-3 pt-4 font-semibold">À traiter <span className="tabular-nums text-[#8a7361]">{decisions.length}</span></h2>
+          <ul className="max-h-80 divide-y divide-[#f2ebe2] overflow-y-auto border-t border-[#f2ebe2]">
+            {decisions.map((x) => (
+              <li key={`${x.kind}-${x.id}`} className="flex flex-col gap-2 px-5 py-3 text-sm sm:flex-row sm:items-center sm:gap-4">
+                <span className={cn("w-32 shrink-0 text-xs font-semibold", x.urgent ? "text-red-700" : "text-amber-700")}>{x.label}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{x.title} <span className="font-normal text-[#7a6554]">· {x.company}</span></span>
+                  <span className="block text-xs text-[#7a6554]">{x.advice}</span>
+                </span>
+                <Link href={`/admin/dashboard/offres/${x.id}`} className="inline-flex shrink-0 items-center gap-1 font-semibold text-amber-800 hover:underline">
+                  {x.action} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="grid gap-6 xl:grid-cols-3">
         {/* Tableau des offres */}
         <section aria-labelledby="offres-title" className="overflow-hidden rounded-2xl border border-[#e7dccf] bg-white xl:col-span-2">
-          <div className="flex flex-col gap-3 border-b border-[#efe6db] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-b border-[#efe6db] p-4 md:flex-row md:flex-wrap md:items-center md:justify-between">
             <h2 id="offres-title" className="sr-only">Offres</h2>
             <div role="tablist" aria-label="Filtrer les offres" className="flex gap-1 rounded-full bg-[#f7f3ee] p-1">
               {(
@@ -200,6 +221,15 @@ export default function DashboardView() {
                 </button>
               ))}
             </div>
+            <div className="flex flex-1 flex-col gap-2 sm:flex-row md:justify-end">
+            <label>
+              <span className="sr-only">Trier les offres</span>
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 w-full rounded-full border border-[#e7dccf] bg-white px-3 text-sm focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20 sm:w-auto">
+                <option value="recent">Plus récentes</option>
+                <option value="expire">Date limite</option>
+                <option value="clicks">Plus cliquées</option>
+              </select>
+            </label>
             <label className="relative">
               <span className="sr-only">Rechercher une offre</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a8927c]" aria-hidden="true" />
@@ -211,6 +241,7 @@ export default function DashboardView() {
                 className="h-10 w-full rounded-full border border-[#e7dccf] bg-white pl-9 pr-3 text-sm focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-600/20 sm:w-64"
               />
             </label>
+            </div>
           </div>
 
           {tab === "closed" && selected.size > 0 && (
@@ -289,6 +320,9 @@ export default function DashboardView() {
                       </IconLink>
                       <IconLink href={`/admin/dashboard/offres/${o.id}`} label="Modifier">
                         <Pencil className="h-4 w-4" />
+                      </IconLink>
+                      <IconLink href={`/admin/dashboard/create-offer?from=${o.id}`} label="Réutiliser pour une nouvelle offre">
+                        <Copy className="h-4 w-4" />
                       </IconLink>
                       <label className="relative">
                         <span className="sr-only">Prolonger {o.title}</span>
@@ -381,6 +415,27 @@ export default function DashboardView() {
             )}
           </section>
 
+          {/* Intérêt des candidats par secteur, sur tout l'historique */}
+          {yields.length > 1 && (
+            <section aria-labelledby="interet-title" className="rounded-2xl border border-[#e7dccf] bg-white p-5">
+              <h2 id="interet-title" className="font-semibold">Ce que les candidats recherchent</h2>
+              <p className="mt-0.5 text-sm text-[#7a6554]">Clics « Postuler » par offre, secteurs d&apos;au moins 2 offres.</p>
+              <ul className="mt-4 space-y-3">
+                {yields.slice(0, 6).map((y) => (
+                  <li key={y.sector}>
+                    <div className="flex justify-between gap-3 text-xs">
+                      <span className="truncate text-[#5c4a3c]">{sectorLabel(y.sector) || y.sector} <span className="text-[#8a7361]">({y.count} offres)</span></span>
+                      <span className="font-semibold tabular-nums">{y.average.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}</span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#f2ebe2]">
+                      <div className="h-full rounded-full bg-[#5c4a3c]" style={{ width: `${(y.average / maxYield) * 100}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {/* Offres les plus consultées */}
           {top.length > 0 && (
             <section aria-labelledby="top-title" className="rounded-2xl border border-[#e7dccf] bg-white p-5">
@@ -422,20 +477,6 @@ function Kpi({ label, value, tone, icon: Icon }: { label: string; value: number;
       </p>
       <p className="mt-2 font-display text-3xl font-semibold tabular-nums">{value}</p>
     </div>
-  )
-}
-
-function Alert({ children, tone = "warn" }: { children: React.ReactNode; tone?: "warn" | "info" }) {
-  return (
-    <p
-      className={cn(
-        "flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm",
-        tone === "warn" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-[#e7dccf] bg-white text-[#5c4a3c]",
-      )}
-    >
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>{children}</span>
-    </p>
   )
 }
 
