@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import ReCAPTCHA from "react-google-recaptcha"
-import { ArrowRight, BriefcaseBusiness, Check, ClipboardPaste, FileText, Loader2, MessageCircleMore, PenLine, ScanSearch, Send, Sparkles, TriangleAlert, UserRound } from "lucide-react"
+import { ArrowRight, BriefcaseBusiness, Check, ClipboardPaste, FileText, Loader2, MessageCircleMore, PenLine, ScanSearch, Send, ShieldCheck, Sparkles, TriangleAlert, UserRound } from "lucide-react"
 import {
   DOMAINES, ETUDES, EXPERIENCES, NIVEAUX, TYPES_CONTRAT, TYPES_POSTE, readForPublicForm,
   type Origin, type PublicContact, type PublicOffer,
@@ -74,6 +74,7 @@ export function SubmitOffer() {
   const [failure, setFailure] = useState("")
   const [sent, setSent] = useState<{ reference: string; mail: string; tel: string } | null>(null)
   const captcha = useRef<ReCAPTCHA>(null)
+  const trap = useRef<HTMLInputElement>(null)
   const sheet = useRef<HTMLHeadingElement>(null)
   const done = useRef<HTMLHeadingElement>(null)
   const restored = useRef(false)
@@ -153,10 +154,14 @@ export function SubmitOffer() {
     setFailure("")
     try {
       const recaptchaToken = await captcha.current?.executeAsync()
+      if (!recaptchaToken) {
+        setFailure("La vérification anti-robot n'a pas abouti. Rechargez la page si besoin : votre texte est conservé.")
+        return
+      }
       const res = await fetch("/api/jobs/user-offers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, enAvant, recaptchaToken }),
+        body: JSON.stringify({ ...form, enAvant, siteWeb: trap.current?.value ?? "", recaptchaToken }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -351,10 +356,15 @@ export function SubmitOffer() {
                   <span>Je souhaite que mon offre soit mise en avant</span>
                 </label>
                 <div role="alert">{failure && <p className="mt-4 flex gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {failure}</p>}</div>
+                <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+                  <label htmlFor="site-web">Ne pas remplir</label>
+                  <input id="site-web" name="siteWeb" type="text" tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" ref={trap} />
+                </div>
                 <button type="submit" disabled={sending} className="av-cta mt-4 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full px-6 text-lg font-semibold text-white disabled:cursor-wait disabled:opacity-70">
                   {sending ? <><Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Envoi en cours</> : <><Send className="h-5 w-5" aria-hidden="true" /> Envoyer mon offre</>}
                 </button>
-                <p className="mt-4 text-center text-sm leading-relaxed av-muted">
+                <p className="mt-4 flex items-center justify-center gap-2 text-sm font-medium av-ink-soft"><ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" /> Envoi protégé contre les robots par reCAPTCHA.</p>
+                <p className="mt-2 text-center text-sm leading-relaxed av-muted">
                   Votre offre arrive d&apos;abord chez notre équipe. Elle l&apos;analyse, puis vous contacte. Voir la <Link href="/politique" className="font-semibold text-amber-800 underline underline-offset-4">politique de confidentialité</Link>.
                 </p>
               </div>

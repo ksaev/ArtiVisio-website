@@ -1,24 +1,43 @@
 // Envoi public d'une offre : e-mail à l'équipe d'abord, puis accusé de réception. Aucun e-mail réel n'est envoyé.
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const h = vi.hoisted(() => ({ send: vi.fn(), later: [] as (() => unknown)[], captcha: vi.fn(), centrale: vi.fn() }))
+const h = vi.hoisted(() => ({ send: vi.fn(), later: [] as (() => unknown)[], captcha: vi.fn(), centrale: vi.fn(), down: false, rows: [] as { id: string; action: string; who: string; target: string; at: Date }[] }))
 vi.mock("nodemailer", () => ({ default: { createTransport: () => ({ sendMail: h.send }) } }))
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: (f: () => unknown) => { h.later.push(f) } }))
 vi.mock("@/lib/centrale", () => ({ sendToCentrale: h.centrale }))
+vi.mock("@/lib/prisma", () => {
+  type W = { action?: string; id?: string; who?: string; at?: { gte?: Date; lt?: Date }; target?: { startsWith?: string; endsWith?: string } }
+  const hit = (w: W) => (r: (typeof h.rows)[number]) =>
+    (!w.action || r.action === w.action) && (!w.id || r.id === w.id) && (!w.who || r.who === w.who) && (!w.at?.gte || r.at >= w.at.gte) && (!w.at?.lt || r.at < w.at.lt) &&
+    r.target.startsWith(w.target?.startsWith ?? "") && r.target.endsWith(w.target?.endsWith ?? "")
+  return { prisma: { adminLog: {
+    create: async ({ data }: { data: { action: string; who: string; target: string } }) => {
+      if (h.down) throw new Error("base")
+      const row = { id: String(Math.random()), at: new Date(), ...data }
+      h.rows.push(row)
+      return row
+    },
+    count: async ({ where }: { where: W }) => h.rows.filter(hit(where)).length,
+    deleteMany: async ({ where }: { where: W }) => { h.rows = h.rows.filter((r) => !hit(where)(r)) },
+  } } }
+})
 vi.mock("@/lib/security", async (original) => ({ ...(await original<object>()), verifyRecaptcha: h.captcha }))
 
 import { POST } from "@/app/api/jobs/user-offers/route"
+import { DAILY, ipBlock } from "@/lib/submission-guard"
 
 let ip = 0
-const post = (over: object = {}) =>
+const post = (over: object = {}, headers: Record<string, string> = {}) =>
   POST(new Request("http://localhost/api/jobs/user-offers", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-forwarded-for": `10.0.0.${++ip}`, "x-real-ip": `10.0.0.${ip}` },
+    headers: { "content-type": "application/json", "x-forwarded-for": `10.0.0.${++ip}`, "x-real-ip": `10.0.0.${ip}`, host: "localhost", origin: "http://localhost", ...headers },
     body: JSON.stringify({ recaptchaToken: "t", titre: "Caissière", description: "Tenir la caisse et accueillir les clients.", noms: "Awa Test", mailpro: "awa@exemple.com", ...over }),
   }) as never)
 
 beforeEach(() => {
   h.later.length = 0
+  h.rows = []
+  h.down = false
   h.send.mockReset().mockResolvedValue({})
   h.centrale.mockReset()
   h.captcha.mockReset().mockResolvedValue(true)
@@ -60,5 +79,66 @@ describe("POST /api/jobs/user-offers", () => {
     h.captcha.mockResolvedValue(false)
     expect((await post()).status).toBe(403)
     expect(h.send).not.toHaveBeenCalled()
+  })
+})
+
+describe("protection contre les abus", () => {
+  const sent = () => h.send.mock.calls.length
+  const from = (addr: string) => ({ "x-forwarded-for": addr })
+
+  it("limite le nombre d'offres par jour et par adresse IP", async () => {
+    for (let i = 0; i < DAILY.ip; i++) expect((await post({ titre: `Poste ${i}`, mailpro: `p${i}@exemple.com` }, from("41.0.0.1"))).status).toBe(200)
+    const res = await post({ titre: "Poste de trop", mailpro: "autre@exemple.com" }, from("41.0.0.1"))
+    expect([res.status, sent()]).toEqual([429, DAILY.ip])
+    expect((await res.json()).error).toContain("offres@artivisio.com")
+    expect((await post({ titre: "Voisin", mailpro: "voisin@exemple.com" }, from("41.0.0.2"))).status).toBe(200)
+  })
+  it("limite un même contact, même s'il change d'adresse IP", async () => {
+    for (let i = 0; i < DAILY.contact; i++) expect((await post({ titre: `Poste ${i}` })).status).toBe(200)
+    expect((await post({ titre: "Poste de trop", mailpro: "AWA@exemple.com" })).status).toBe(429)
+  })
+  it("le compteur repart après 24 heures", async () => {
+    for (let i = 0; i < DAILY.contact; i++) await post({ titre: `Poste ${i}` })
+    for (const r of h.rows) r.at = new Date(Date.now() - 25 * 3_600_000)
+    expect((await post({ titre: "Lendemain" })).status).toBe(200)
+  })
+  it("des envois simultanés ne contournent pas la limite", async () => {
+    const all = await Promise.all(Array.from({ length: 12 }, (_, i) => post({ titre: `Salve ${i}` })))
+    expect(all.filter((r) => r.status === 200).length).toBeLessThanOrEqual(DAILY.contact)
+  })
+  it("refuse la même offre envoyée deux fois", async () => {
+    expect((await post()).status).toBe(200)
+    expect((await post({ titre: " CAISSIÈRE ", mailpro: "b@exemple.com" })).status).toBe(409)
+    expect(sent()).toBe(1)
+  })
+  it("un envoi raté ne consomme pas la limite", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    h.send.mockRejectedValueOnce(new Error("smtp"))
+    expect((await post()).status).toBe(500)
+    expect(h.rows).toHaveLength(0)
+    expect((await post()).status).toBe(200)
+  })
+  it("refuse un autre site, un script sans origine, le champ piège, un corps énorme et une avalanche de liens", async () => {
+    expect((await post({}, { origin: "https://pirate.example" })).status).toBe(403)
+    expect((await post({}, { origin: "" })).status).toBe(403)
+    expect((await post({ siteWeb: "http://robot" })).status).toBe(400)
+    expect((await post({ description: "a".repeat(120_000) })).status).toBe(413)
+    expect((await post({ description: "Voir https://x.example ".repeat(9) })).status).toBe(400)
+    expect((await post({}, { "content-type": "text/plain" })).status).toBe(400)
+    expect(sent()).toBe(0)
+  })
+  it("ne garde ni IP, ni e-mail en clair", async () => {
+    await post({}, from("41.0.0.9"))
+    expect(JSON.stringify(h.rows)).not.toMatch(/41\.0\.0\.9|awa@|exemple/)
+  })
+  it("base indisponible : l'offre passe quand même", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    h.down = true
+    expect((await post()).status).toBe(200)
+  })
+  it("compte un abonné IPv6 par bloc /64", () => {
+    expect(ipBlock("2001:db8:0:1::5")).toBe(ipBlock("2001:0db8:0000:0001:aaaa:bbbb:cccc:dddd"))
+    expect(ipBlock("2001:db8:0:2::5")).not.toBe(ipBlock("2001:db8:0:1::5"))
+    expect(ipBlock("::ffff:41.0.0.1")).toBe("41.0.0.1")
   })
 })

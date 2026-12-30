@@ -5,20 +5,41 @@ import { sendToCentrale } from "@/lib/centrale";
 import { randomBytes } from "node:crypto";
 import { receiptEmail, teamEmail, type OfferSubmission } from "@/lib/offer-mail";
 import { readChannel } from "@/lib/offer-public-form";
+import { DAILY, forgetOldSubmissions, readSmallJson, reserveSubmission, sameOrigin, tooManyLinks, type Refusal } from "@/lib/submission-guard";
 import {
   clientIp, cleanLine, cleanText, isEmail, rateLimit, verifyRecaptcha,
 } from "@/lib/security";
 
+const REFUSALS: Record<Refusal, string> = {
+  ip: `Limite atteinte : ${DAILY.ip} offres par jour depuis une même connexion. Réessayez demain ou écrivez à offres@artivisio.com.`,
+  contact: `Limite atteinte : ${DAILY.contact} offres par jour pour un même contact. Réessayez demain ou écrivez à offres@artivisio.com.`,
+  total: "Nous avons reçu beaucoup d'offres aujourd'hui. Réessayez demain ou écrivez à offres@artivisio.com.",
+  doublon: "Cette offre nous est déjà parvenue aujourd'hui. Inutile de la renvoyer : notre équipe l'analyse.",
+};
+
+// Ordre des contrôles : du moins coûteux au plus coûteux. Rien n'est envoyé avant le dernier.
 export async function POST(req: NextRequest) {
+  let release = async () => {};
   try {
+    if (!sameOrigin(req)) {
+      return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
+    }
     const ip = clientIp(req);
-    if (!rateLimit(`user-offers:${ip}`, 5, 60 * 60 * 1000)) {
+    if (!rateLimit(`user-offers:${ip}`, 15, 60 * 60 * 1000)) {
       return NextResponse.json({ error: "Trop d'offres envoyées. Réessayez plus tard." }, { status: 429 });
     }
 
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== "object") {
+    const body = await readSmallJson(req, 100_000);
+    if (body === "trop-gros") {
+      return NextResponse.json({ error: "Texte trop long. Raccourcissez votre annonce." }, { status: 413 });
+    }
+    if (!body) {
       return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
+    }
+
+    // Champ piège, invisible à l'écran : seuls les robots le remplissent.
+    if (cleanLine(body.siteWeb)) {
+      return NextResponse.json({ error: "Requête refusée." }, { status: 400 });
     }
 
     if (!body.recaptchaToken) {
@@ -63,6 +84,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Indiquez votre e-mail ou votre téléphone pour que nous puissions vous contacter." }, { status: 400 });
     }
 
+    if (tooManyLinks(`${f.description} ${f.profil}`)) {
+      return NextResponse.json({ error: "Votre annonce contient trop de liens. Gardez seulement les liens utiles." }, { status: 400 });
+    }
+
+    const place = await reserveSubmission({ ip, contact: f.mailpro || f.numero.replace(/\D/g, ""), content: `${f.titre} ${f.entreprise} ${f.localisation} ${f.description}` });
+    release = place.release;
+    if (place.refused) {
+      return NextResponse.json({ error: REFUSALS[place.refused] }, { status: place.refused === "doublon" ? 409 : 429 });
+    }
+
     const reference = `AV-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${randomBytes(3).toString("hex").toUpperCase()}`;
     const mail = teamEmail(f, reference);
 
@@ -79,6 +110,8 @@ export async function POST(req: NextRequest) {
       replyTo: f.mailpro || process.env.SMTP_USER_OFFRES,
       ...mail,
     });
+    release = async () => {}; // e-mail parti : l'envoi compte
+    after(forgetOldSubmissions);
 
     // Accusé de réception : son échec ne remet pas en cause l'offre, déjà reçue.
     if (f.mailpro) {
@@ -102,6 +135,7 @@ export async function POST(req: NextRequest) {
     after(() => sendToCentrale({ kind: "offre", name: f.noms || f.entreprise, email: f.mailpro, phone: f.numero, subject: `${f.titre} (${f.entreprise})`.slice(0, 300), message: [f.description, f.profil && `Profil recherché :\n${f.profil}`].filter(Boolean).join("\n\n").slice(0, 12_000), details }));
     return NextResponse.json({ success: true, reference });
   } catch (error) {
+    await release();
     console.error("Erreur lors de l'envoi de l'offre d'emploi :", error);
     return NextResponse.json({ error: "Erreur serveur lors de l'envoi de l'offre." }, { status: 500 });
   }
