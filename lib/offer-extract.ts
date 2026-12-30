@@ -9,6 +9,7 @@
 // (lib/offer-ai.ts) vient ensuite compléter, jamais contredire ce qui est écrit noir sur blanc.
 import countries from "../data/countries_full.json"
 import sectors from "../data/sectors.json"
+import { ambiguities, classify, flat, HEADINGS, isInfinitive, isStatement, looksLikeNeed, needsReorganizing, readDocuments, readMissions, readProfile, sentences, splitNeeds, splitTasks, type Block } from "./offer-prose"
 import { AFRICAN_CITIES, COUNTRY_ALIASES, PHONE_PREFIXES, SECTOR_KEYWORDS, SECTOR_LABEL_HINTS } from "./offer-lexicon"
 
 export type OfferField =
@@ -112,7 +113,7 @@ function readSection(line: Line): { section: Section; rest: string } | null {
     const heading = /[:：?]\s*$/.test(line.text) || line.text.split(/\s+/).length <= 6
     if (heading) for (const [section, re] of SECTIONS) if (re.test(whole)) return { section, rest: "" }
   }
-  const m = /^(.{3,45}?)\s*[:：]\s*(\S.*)$/.exec(line.text)
+  const m = /^(.{3,45}?)\s*[:：](?!\/\/)\s*(\S.*)$/.exec(line.text)
   if (m) {
     const label = norm(m[1])
     for (const [section, re] of SECTIONS) if (re.test(label)) return { section, rest: m[2].trim() }
@@ -196,6 +197,12 @@ function findDeadline(lines: Line[], now: Date): Found | null {
     })
   })
   if (best) return (best as { found: Found }).found
+  for (const line of lines) {
+    const m = new RegExp(`(?:avant|jusqu'a|au plus tard|d'ici)(?: la)? fin (?:du mois )?(?:de |d')?(${MONTH_RE})\\b(?: (\\d{4}))?`).exec(line.n)
+    if (!m) continue
+    const y = m[2] ? +m[2] : guessYear(MONTHS[m[1]], 28, now)
+    return { value: new Date(Date.UTC(y, MONTHS[m[1]], 0)).toISOString().slice(0, 10), confidence: "guess", source: `Dernier jour du mois : ${cut(line.text, 110)}` }
+  }
   for (const line of lines) {
     const m = /(?:sous|dans (?:les|un delai de)|d'ici|within)\s+(\d{1,2})\s*(?:jours|days)/.exec(line.n)
     if (m && DEADLINE.test(line.n)) {
@@ -360,7 +367,7 @@ function findPlace(lines: Line[], labels: Map<LabelKey, { value: string; line: L
         if (m) place = place.slice(0, m.index) + place.slice(m.index + m[0].length)
       }
     }
-    place = trimValue(place).replace(/\($/, "").trim()
+    place = trimValue(place).replace(/[\s.(]+$/, "")
     if (REMOTE.test(n) && !cities.length) {
       // « Afrique francophone, à distance » : la zone est utile au candidat, on la garde.
       const zone = trimValue(place.replace(/[,;/(–—-]*\s*(?:100 ?%\s*)?(?:en )?(?:t[ée]l[ée]travail|[àa] distance|(?:full |100 ?% )?remote|home[- ]?based)(?: possible| complet| total)?\s*\)?/giu, " ").replace(/\s+/g, " ")).replace(/^(?:et|ou|depuis)\s+/i, "")
@@ -376,7 +383,7 @@ function findPlace(lines: Line[], labels: Map<LabelKey, { value: string; line: L
     lines.forEach((line, i) => {
       for (const city of citiesIn(line.n)) {
         const at = new RegExp(`(?:\\ba|base(?:e|\\(e\\))?s? a|poste a|ville de|sur|in|lieu[^a-z]*) (?:${norm(city.label).replace(/[\s-]+/g, "[\\s-]+")})\\b`).test(line.n)
-        const s = (at ? 4 : 2) + (i < 4 ? 2 : 0) - (/(siege|universite|adresse|bp |filiale|agences?)/.test(line.n) ? 2 : 0)
+        const s = (at ? 4 : 2) + (i < 4 ? 2 : 0) - (/(siege|universite|adresse|bp |filiale|agences?)/.test(line.n) ? 2 : 0) - (/(habit|resid|domicili|originaire|vivre a)/.test(line.n) ? 5 : 0)
         const prev = score.get(city.label)
         if (!prev || prev.score < s) score.set(city.label, { label: city.label, id: city.id, score: (prev?.score ?? 0) + s, line })
       }
@@ -421,6 +428,9 @@ const CONTRACTS: [string, RegExp][] = [
   ["Consultant", /\bconsultants?(·e|\(e\)|e)?\b|\bconsultance\b|\bconsultancy\b/],
 ]
 
+/** Retire la suite possible du contrat : « renouvelable en CDD », « pouvant déboucher sur un CDI ». */
+const withoutSequel = (n: string) => n.replace(/\b(?:renouvelables?|transformables?|convertibles?|evoluti\S+|evolu\S+|debouch\S+|pouvant|possibilites?|perspectives?|suivie?s?|avant|puis|en vue)\b[^.,;]{0,45}?\b(?:cdi|cdd|embauche|duree (?:in)?determinee)\b/g, " ")
+
 function findContract(lines: Line[], label: { value: string; line: Line } | undefined, title: string): Found | null {
   if (label?.value) {
     const n = norm(label.value)
@@ -430,12 +440,21 @@ function findContract(lines: Line[], label: { value: string; line: Line } | unde
   }
   const t = norm(title)
   for (const [type, re] of CONTRACTS) if ((type === "Stage" || type === "Consultant" || type === "Freelance" || type === "Volontariat") && re.test(t)) return { value: type, confidence: "probable", source: cut(title) }
+  // « Le contrat sera un stage de 12 mois renouvelable en CDD » : c'est un stage, le CDD n'est qu'une suite possible.
+  for (const line of lines) {
+    const m = /(?:\bcontrat\b[^.]{0,30}?\b(?:est|sera|de|d'|:|en)|\b(?:poste|embauche|recrutement|engagement) en|\b(?:proposons|offrons|offre|propose|signera|s'agit d')(?: l')?)\s*(?:une?\s+)?(.{0,60})/.exec(line.n)
+    if (!m) continue
+    const now_ = withoutSequel(m[1])
+    const hit = CONTRACTS.map(([type, re]) => ({ type, index: re.exec(now_)?.index ?? -1 })).filter((h) => h.index >= 0 && h.index < 30).sort((a, b) => a.index - b.index)[0]
+    if (hit && !/^(client|partenaire)/.test(now_)) return { value: hit.type, confidence: "probable", source: cut(line.text) }
+  }
   for (const line of lines) {
     // CDD / CDI sans ambiguïté ; « stage » et « consultant » seuls apparaissent souvent dans l'expérience demandée.
     for (const [type, re] of CONTRACTS.slice(0, 3)) {
-      const m = re.exec(line.n)
+      const direct = withoutSequel(line.n)
+      const m = re.exec(direct)
       if (!m) continue
-      const other = CONTRACTS.slice(0, 3).filter(([o]) => o !== type).some(([, r]) => r.test(line.n))
+      const other = CONTRACTS.slice(0, 3).filter(([o]) => o !== type).some(([, r]) => r.test(direct))
       return { value: type, confidence: other ? "guess" : "probable", source: cut(line.text) }
     }
   }
@@ -446,8 +465,8 @@ function findContract(lines: Line[], label: { value: string; line: Line } | unde
   return offer ? { value: "Stage", confidence: "probable", source: cut(offer.text) } : null
 }
 
-const CUR = "(?:f\\.? ?cfa|fcfa|xof|xaf|cfa|francs?(?: cfa)?|eur(?:os?)?|usd|dollars?|€|\\$|mad|dh)"
-const NUM = "\\d{1,3}(?:[ .,]\\d{3})+|\\d{4,9}|\\d{2,3} ?k"
+const CUR = "(?:f\\.? ?cfa|fcfa|xof|xaf|cfa|francs?(?: cfa)?|eur(?:os?)?|usd|dollars?|€|\\$|mad|dh|f(?![a-z]))"
+const NUM = "\\d{1,3}(?:[ .,]\\d{3})+|\\d{4,9}|\\d{2,3} ?k|\\d{2,3} mille"
 const AMOUNT = new RegExp(`(?:entre |de |from )?(?:${NUM}) ?(?:${CUR})?(?: ?(?:a|-|–|et|/|to) ?(?:${NUM}))? ?${CUR}(?:\\s?(?:net|brut|nets|bruts))?(?:\\s?(?:/|par|per) ?(?:mois|month|an|jour|heure|semaine))?(?:\\s?(?:net|brut)s?)?(?: mensuels?)?`, "i")
 
 /** « uniquement à la commission… 2 % de la valeur FOB » → « Commission uniquement : 2 % de la valeur FOB ». */
@@ -466,6 +485,36 @@ function findCommission(lines: Line[]): Found | null {
   return { value: `Commission uniquement${rate}`, confidence: "probable", source: cut(only.text) }
 }
 
+const NOT_PAY = /(frais|chiffre d'affaires|capital|budget|\bca de|caution|subvention|financement|payer|verser|portefeuille|timbre|versement)/
+
+/** Plusieurs montants dans la même phrase : essai puis confirmation, salaire et primes. */
+function salarySteps(line: Line): Found | null {
+  const f = flat(line.text)
+  if (NOT_PAY.test(f) || !/(salaire|remuner|percevr|gratification|indemnit|salary|\bprimes?\b|\bfixe\b|commission)/.test(f)) return null
+  const hits = [...f.matchAll(new RegExp(AMOUNT.source, "gi"))]
+  if (hits.length < 2 || hits.length > 4) return null
+  let plain = true
+  const parts = hits.map((m, i) => {
+    const amount = trimValue(line.text.slice(m.index!, m.index! + m[0].length)).replace(/^(?:de|from) /i, "")
+    const before = f.slice(i ? hits[i - 1].index! + hits[i - 1][0].length : 0, m.index!)
+    const rest = line.text.slice(m.index! + m[0].length, hits[i + 1]?.index ?? undefined)
+    const when = /^\s*\(?((?:pendant|durant|apr[eè]s|[àa] l['’]issue|au cours|en p[ée]riode|en phase|les \d+ premiers|la premi[eè]re|d[eè]s|[àa] partir|during|after)[^,.;()]{3,45}?)(?=\)|\s+(?:et|puis|selon|avec|en fonction)\b|[,.;]|$)/iu.exec(rest)?.[1]?.trim()
+    const bonus = /(primes?(?: d[e'][^,]{0,25})?|indemnites?(?: d[e'][^,]{0,25})?|commissions?|transport)\s*(?:de|d'|:|est de|estimee? a|mensuelle de|jusqu'a)?\s*$/.exec(before)
+    const upTo = /(jusqu'a|atteindre|evoluer(?: a| vers| jusqu'a)?|passer a|maximum)\s*$/.test(before) ? "jusqu'à " : ""
+    if (when || upTo || (bonus && i)) plain = false
+    if (bonus && i) return `+ ${line.text.slice((hits[i - 1].index! + hits[i - 1][0].length) + bonus.index, (hits[i - 1].index! + hits[i - 1][0].length) + bonus.index + bonus[1].length).trim()}${/jusqu'a\s*$/.test(bonus[0]) ? " jusqu'à" : ""} ${amount}`
+    return `${i ? (upTo ? ", " : " puis ") : ""}${upTo}${amount}${when ? ` ${when}` : ""}`
+  })
+  const value = parts.reduce((a, p) => a + (p.startsWith("+") ? ` ${p}` : p), "")
+  if (plain) {
+    // « Salaire cuisinier 120 000 F, plongeuse 65 000 F » : la phrase dit déjà tout.
+    const last = hits[hits.length - 1]
+    const said = trimValue(line.text.slice(0, last.index! + last[0].length).replace(/^.*?(?:salaires?|r[ée]mun[ée]rations?)\s*(?::|est de|de|mensuels?)?\s*/i, ""))
+    return said.length <= 100 ? { value: said, confidence: "guess", source: cut(line.text) } : null
+  }
+  return value.length <= 120 ? { value, confidence: "probable", source: cut(line.text) } : null
+}
+
 function findSalary(lines: Line[], label: { value: string; line: Line } | undefined): Found | null {
   if (label?.value) {
     if (UNKNOWN.test(norm(label.value))) return findCommission(lines)
@@ -474,12 +523,24 @@ function findSalary(lines: Line[], label: { value: string; line: Line } | undefi
   const commission = findCommission(lines)
   if (commission) return commission
   for (const line of lines) {
-    const bare = line.text.normalize("NFD").replace(/\p{Diacritic}/gu, "")
+    const steps = salarySteps(line)
+    if (steps) return steps
+  }
+  for (const line of lines) {
+    const bare = flat(line.text)
     const m = AMOUNT.exec(bare)
     if (!m) continue
-    if (/(frais|chiffre d'affaires|capital|budget|ca de|caution|subvention|financement|payer|verser|portefeuille|timbre)/.test(line.n)) continue
+    if (NOT_PAY.test(line.n)) continue
     const paid = /(salaire|remuner|\bnet\b|\bbrut\b|mois|mensuel|salary|month|indemnit|gratification|traitement|prime|paye)/.test(line.n)
-    return { value: trimValue(m[0]).replace(/^de /i, ""), confidence: paid ? "probable" : "guess", source: cut(line.text) }
+    const value = trimValue(line.text.slice(m.index, m.index + m[0].length)).replace(/^(?:de|from) /i, "") + (/tarif horaire|taux horaire/.test(line.n) && !/heure/i.test(m[0]) ? " par heure" : /\btjm\b|tarif journalier/.test(line.n) && !/jour/i.test(m[0]) ? " par jour" : "")
+    return { value, confidence: paid ? "probable" : "guess", source: cut(line.text) }
+  }
+  // Sans monnaie : « 70 mille par mois », « je paie 45 000 ».
+  for (const line of lines) {
+    const f = flat(line.text)
+    if (NOT_PAY.test(line.n) && !/je paie/.test(f)) continue
+    const m = /\b\d{2,3}(?:[ .]000|000| ?mille| ?k)\b(?![ .]?\d)(?: ?(?:par|\/) ?(?:mois|jour|semaine|heure))?/.exec(f)
+    if (m && (/(?:par|\/) ?(?:mois|jour|semaine|heure)$/.test(m[0]) || /(?:salaire|remuner|\bpaie|\bfixe\b)/.test(f.slice(Math.max(0, m.index - 30), m.index)))) return { value: line.text.slice(m.index, m.index + m[0].length), confidence: "guess", source: cut(line.text) }
   }
   return null
 }
@@ -504,15 +565,18 @@ export function softCase(s: string) {
 
 const GENERIC = /^(offres? d'emplois?|offres? de (stage|recrutement|poste)|avis (de|d')\s?(recrutement|vacance.*|appel.*)|avis|recrutement|nous recrutons|on recrute|we('re| are) hiring|hiring|urgent.*|opportunites?( d'emploi| de carriere)?|appel a candidatures?|job (offer|alert|opportunity)|annonce|alerte (emploi|job)|emploi|rejoignez.*|bonjour.*|hello.*|salut.*|communique.*|nouvelle opportunite|termes? de reference|tdr|fiche de poste|stage|cdi|cdd|a la une|transfere)[\s!.:]*$/
 
-const ROLE = "(?:un\\(e\\)|une? ?\\(\\d{1,2}\\)|une?|des|deux|trois|quatre|cinq|plusieurs|son|sa|ses|leur|leurs|notre|nos|\\d{1,3}|\\(\\d{1,3}\\)|un\\(e\\)|un·e|une? \\(?\\d{0,2}\\)?)"
+// Métiers courants : autorise un intitulé sans article (« cherche nounou », « recrute assistant vétérinaire »).
+const JOB = /^(?:agents?|assistant|aide|animat|architect|artisan|attache|audit|avocat|baby|barman|boucher|boulanger|caissi|cadre|carreleur|charge|chauffeur|chef|coiffeu|coordin|coordon|commercial|community|commis|comptable|conduct|conseill|consultant|controleu|coursier|coutur|cuisini|decorat|designer|develop|directeur|directrice|docteur|economiste|educat|electric|enseignant|estheticien|expert|femme de|financier|formateur|formatrice|frigoriste|garde|gardien|geometre|gerant|gestionnaire|gouvernant|graphiste|homme|hote|infirmi|informaticien|ingenieur|jardinier|journalist|juriste|laveur|livreur|logisticien|macon|magasini|manager|manoeuvre|manucur|mecanicien|medecin|menager|menuisi|monteur|nounou|nourrice|operat|ouvri|patissi|peintre|pharmacien|plombier|pompist|preparat|professeur|programmeur|receptionniste|redact|representant|responsable|sage-femme|secretaire|serveu|servant|soudeur|stagiaire|supervis|surveillant|technicien|technico|telecons|teleconseill|topographe|traduct|vendeu|vigile|veterinaire|webmaster|accountant|administrator|analyst|cashier|cleaner|cook|driver|engineer|nurse|officer|sales|senior|junior|teacher|waiter)/
+
+const ROLE = "(?:un\\(e\\)|une? ?\\(\\d{1,2}\\)|une?|des|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|vingt|plusieurs|son|sa|ses|leur|leurs|notre|nos|\\d{1,3}|\\(\\d{1,3}\\)|un\\(e\\)|un·e|une? \\(?\\d{0,2}\\)?)"
 
 function tidyTitle(value: string) {
   let t = trimValue(value)
     .replace(/^["«“]\s*|\s*["»”]$/g, "")
-    .replace(/^(?:une?|des|deux|trois|un\(e\)|un·e|une?\s*\(\s*0?1\s*\)|l'|le |la )\s+/i, "")
+    .replace(/^(?:une?|des|deux|trois|six|sept|huit|neuf|dix|douze|quinze|vingt|un\(e\)|un·e|une?\s*\(\s*0?1\s*\)|l'|le |la )\s+/i, "")
     .replace(/^(?:\(0?\d{1,2}\)|0\d|1)\s+(?=\p{L})/u, "")
     .replace(/^(?:poste(?: de| d'|d’)|recrutement(?: d'une?| d’une?| de)?)\s*/i, "")
-    .replace(/\s*[|•].*$/, "")
+    .replace(/\s*(?:[|•]|\p{Extended_Pictographic}).*$/u, "")
     .replace(/\s*\((?:commissions? (?:uniquement|seulement|only)|uniquement à la commission|commission[- ]only|urgent|cdi|cdd|cddi|stage|freelance|à distance|t[ée]l[ée]travail|remote)\)\s*$/i, "")
     .replace(/\s*[.!]+$/, "")
     .trim()
@@ -522,7 +586,7 @@ function tidyTitle(value: string) {
 
 function plausibleTitle(t: string) {
   const n = norm(t)
-  return t.length >= 3 && t.length <= 130 && !GENERIC.test(n) && !/[@]|https?:|www\./.test(t) && !/^\d+$/.test(t) && !findDates(n, new Date()).length && t.split(/\s+/).length <= 18
+  return t.length >= 3 && t.length <= 130 && !GENERIC.test(n) && !/[@]|https?:|www\./.test(t) && !/^\d+$|\d{5}/.test(t) && !/^(?:mois|ans?|annees?|jours|stage de|emploi|poste|direction$|equipe)\b/.test(n) && !findDates(n, new Date()).length && t.split(/\s+/).length <= 18
 }
 
 /** « Comptable – Halcyon Agri » : poste et entreprise séparés par un tiret. */
@@ -538,13 +602,25 @@ function tidyCompany(value: string) {
     .replace(/^["«“]\s*|\s*["»”]$/g, "")
     .replace(/^(?:la societe|la société|l'entreprise|l’entreprise|le cabinet|la structure|the company|le groupe(?= \p{Lu}{2,}))\s+/iu, "")
     .replace(/^(?:la|le|les|l'|l’)\s*(?=\p{Lu})/u, "")
+    .replace(/^(?:La|Le|L['’])\s*(?=(?:Clinique|Polyclinique|Banque|Pharmacie|Soci[ée]t[ée]|Mairie|Fondation|Boulangerie|Direction|Centre|Coll[èe]ge|Lyc[ée]e|Groupe|Cabinet|Restaurant|H[ôo]tel|[ÉE]cole|Universit[ée]|H[ôo]pital|Institut|Association|ONG|Entreprise|Agence|Garage|Supermarch[ée])\s+\p{Lu})/u, "")
     // « Topwork (pour le compte d'un client) » : on garde le recruteur.
     .replace(/\s*\(?\s*pour (?:le compte d|une? |son |ses |l['’]un).*$/i, "")
-    .replace(/\s*[.,;!]+$/, "")
+    .replace(/\s*[.,;!]+$|\s*\([^)]*$/, "")
+    .replace(/^(?:la |le |l['’])(?=(?:mairie|commune|pr[ée]fecture|direction|clinique|pharmacie|[ée]cole|banque) )/i, "")
+    // « SOTRAL à Lomé »
+    .replace(/^(\S+)\s+à\s+(\p{Lu}[\p{L}'-]+)$/u, (m, name, x) => (citiesIn(norm(x)).length ? name : m))
+    // « Cabinet Horizon de Bobo-Dioulasso »
+    .replace(/^(\S+\s.*\S)\s+(?:de|d['’]|à)\s+(\p{Lu}[\p{L}' -]+)$/u, (m, name, x) => (!/^(?:mairie|universite|port|chambre|ville|commune|district|hopital|chu|lycee|aeroport|ecole|prefecture)\b(?! l(?:es|a|e) )/.test(norm(name)) && citiesIn(norm(x)).some((c) => norm(c.label) === norm(x)) && /^\S+\s.*\p{Lu}/u.test(name) ? name : m))
+    .replace(/^\p{Ll}(?=\p{Ll}{3,}\s)/u, (c) => c.toUpperCase())
+    // « Hôtel Les Cocotiers (Grand-Bassam) » : la ville a son propre champ.
+    .replace(/\s*\(([^()]*)\)$/, (m, x) => (citiesIn(norm(x)).length || countriesIn(norm(x)).length ? "" : m))
     .trim()
 }
+/** « Société minière », « Entreprise de nettoyage » : une description, pas un nom. */
+const unnamed = (c: string) => /^(?:societe|entreprise|compagnie|structure|start-?up|pme|multinationale|particulier|famille|mme|m|mr|mlle|dr|monsieur|madame)\b/.test(norm(c)) && (!/^\S+\s.*(?:\p{Lu}|\d)/u.test(c) || /^(?:mme|m|mr|mlle|dr|monsieur|madame)\b/.test(norm(c)) || /^\S+ (?:btp|it|rh)$/.test(norm(c)))
 const plausibleCompany = (c: string) =>
-  c.length >= 2 && c.length <= 110 && c.split(/\s+/).length <= 13 && !/^((nous|on|vous|urgent|je|une?|notre|non|confidentiel(le)?|anonyme|avis|offres?|recrutement)\b|cabinet de recrutement$|entreprise( privee)?$)/.test(norm(c)) && !/@|https?:/.test(c)
+  !unnamed(c) && !/^(?:an?|the) \p{Ll}/iu.test(c) &&
+  c.length >= 2 && c.length <= 110 && c.split(/\s+/).length <= 13 && !/^((nous|on|vous|urgent|je|une?|notre|non|confidentiel(le)?|anonyme|avis|offres?|recrutement)\b|cabinet de recrutement$|entreprise( privee)?$|(bonjour|bonsoir|salut|hello|cc|slt|bjr|bsr)\b|(mon|ma|mes|our|the client|un client)\b|.*\b(je|nous|on)$)/.test(norm(c)) && !/@|https?:/.test(c)
 
 /** Aligne un nom sur la version la plus lisible (« un nom » → même nom ailleurs dans le texte). */
 const same = (a: string, b: string) => {
@@ -556,6 +632,7 @@ const same = (a: string, b: string) => {
 function findTitleCompany(lines: Line[], labels: Map<LabelKey, { value: string; line: Line }>, mail: string) {
   let title: Found | null = null
   let company: Found | null = null
+  const others: string[] = []
   const lc = labels.get("company")
   if (lc && plausibleCompany(tidyCompany(lc.value))) company = { value: tidyCompany(lc.value), confidence: "sure", source: cut(lc.line.text) }
 
@@ -577,28 +654,34 @@ function findTitleCompany(lines: Line[], labels: Map<LabelKey, { value: string; 
   const profileAt = lines.findIndex((l) => readSection(l)?.section === "profile")
   const head = lines.slice(0, profileAt >= 0 ? Math.min(25, profileAt) : 25)
   // « X recrute un(e) Y » ; « Nous recherchons un Y » ; « est à la recherche d'un Y »
-  const verb = "(?:recrut(?:e|ent|ons)|recherch(?:e|ent|ons)|cherch(?:e|ons)|embauch(?:e|ons)|souhaite recruter|souhaitons recruter|est à la recherche|sommes à la recherche|is (?:hiring|looking for|recruiting|seeking)|are (?:hiring|looking for|recruiting|seeking))"
+  const verb = "(?:recrut(?:e|ent|ons)|recherch(?:e|ent|ons)|cherch(?:e|ons)|embauch(?:e|ons)|(?:souhait|voul|veu|desir|désir)\\S* (?:recruter|embaucher|engager)|lance(?:nt|ons)? (?:un |une )?(?:appel à candidatures?|recrutement|avis de recrutement)|offre(?:nt)? (?:un |des )(?:stages?|postes?|emplois?)|needs?|a besoin|avons besoin|ont besoin|proc[èe]de(?:nt)? au recrutement|est à la recherche|sommes à la recherche|is (?:hiring|looking for|recruiting|seeking)|are (?:hiring|looking for|recruiting|seeking))"
   for (const line of head) {
     if (title && company) break
-    const m = new RegExp(`^(.{0,140}?)\\s*\\b${verb}\\b\\s*(?:actuellement|activement|urgemment|pour (?:le compte de|son client|ses besoins|l'un de ses clients)[^,:]*,?|en urgence|immédiatement|currently|,)?\\s*:?\\s*(?:d'|d’|de )?\\s*(${ROLE}|an?)?\\s*(.*)$`, "iu").exec(line.text)
+    const m = new RegExp(`^(.{0,140}?)\\s*(?<![dl]['’])\\b${verb}\\b\\s*(?:actuellement|activement|urgemment|pour (?:le compte de|son client|ses besoins|l'un de ses clients)[^,:]*,?|en urgence|immédiatement|currently|(?:pour|dans)\\s[^.:;]{3,80}?(?=\\s(?:une?|des|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|vingt|un\\(e\\)|un·e|\\(?\\d{1,2}\\)?)\\s)|,)?\\s*:?\\s*(?:d'|d’|de )?\\s*((?:${ROLE}|an?)(?=\\s))?\\s*(.*)$`, "iu").exec(line.text)
     if (!m) continue
-    const before = m[1].replace(/^(?:urgent|alerte|avis de recrutement|recrutement|offre d['’]emploi)\s*[!:–-]*\s*/i, "").replace(/^(?:dans le cadre|afin|pour|suite|en vue|depuis|au vu|face|sp[ée]cialis[ée]e?)\b[^,]*,\s*/i, "").split(/,|\s+(?:qui|leader|spécialis|acteur|entreprise de|société de|une? )/i)[0]
+    const before = m[1].replace(/^(?:urgent|alerte|avis de recrutement|recrutement|offre d['’]emploi)\s*[!:–-]*\s*/i, "").replace(/^[\p{Lu}\s'’]{5,40}\s[-–—:]\s+/u, "").replace(/^(?:dans le cadre|afin|pour|suite|en vue|depuis|au vu|face|sp[ée]cialis[ée]e?)\b[^,]*,\s*/i, "").split(/,|\s+(?:qui|informe|porte à|situ[ée]e?|bas[ée]{1,2}|leader\b|spécialis|acteur\b|entreprise de\s|société de\s|une? )/i)[0]
     const candidate = tidyCompany(before)
     if (!company && plausibleCompany(candidate) && !/^(we|nous)$/i.test(candidate)) company = { value: candidate, confidence: "probable", source: cut(line.text) }
     if (!title && m[3]) {
       // « … pour son client, une banque de la place, un Chargé d'Affaires » : le poste suit le client.
       const client = /^(?:banque|entreprise|soci[ée]t[ée]|structure|ong|cabinet|groupe|multinationale|filiale|institution|startup|start-up|pme|industrie|usine|[ée]cole|clinique|h[ôo]tel)\b[^,]*,\s*(?:une?|des|un\(e\)|\(?\d{1,2}\)?)\s+(.+)$/i.exec(m[3])
       let t = (client ? client[1] : m[3])
-        .split(/\s+(?:pour (?!les? (?:jeunes|enfants))|afin|dans le cadre|bas[ée]+|à partir|a partir|qui (?:sera|aura)|capable|ayant|disposant|chez|au sein|en vue|expériment|to join|for our|based|with|à (?=\p{Lu})|en (?:CDI|CDD|stage))/u)[0]
+        .split(/\s+(?:partout|en t[ée]l[ée]travail|pour (?!les? (?:jeunes|enfants))|afin|dans le cadre|bas[ée]+|à partir|a partir|qui|capable|connaissant|sachant|parlant|minimum|permis|âg[ée]|ayant|disposant|chez|au sein|en vue|expériment|to join|for our|based|with|à (?=\p{Lu})|en (?:CDI|CDD|stage))/u)[0]
         .split(/[.;:!]\s|\s*,\s*(?=(?:pour|bas|dans|à|afin|en))/)[0]
+      // « un réceptionniste, deux femmes de chambre et un cuisinier » : le premier poste, les autres sont signalés.
+      const roles = t.split(/(?:\s*,\s*|\s+(?:et|ainsi qu['’])\s*)(?:d['’])?(?=(?:une?|deux|trois|quatre|cinq|six|\d{1,2}|des)\s+\p{L}{4})/iu)
+      if (roles.length > 1 && roles.every((r) => r.length < 70 && !/(experience|formation|connaissance|diplome|voiture|moto|salaire|ordinateur|logement)/.test(norm(r)))) {
+        t = roles[0]
+        others.push(...roles.slice(1).map((r) => tidyTitle(r.replace(/^(?:quatre|cinq|six|\d{1,2})\s+/i, ""))))
+      }
       t = tidyTitle(t.replace(/[.:!,;]+$/, ""))
-      if (m[2] && plausibleTitle(t)) title = { value: t, confidence: "probable", source: cut(line.text) }
+      if ((m[2] || JOB.test(norm(t))) && plausibleTitle(t)) title = { value: t, confidence: "probable", source: cut(line.text) }
     }
   }
   if (!title) {
     // « … pour le recrutement de 15 infirmiers diplômés d'État au profit du CHU de Bouaké »
     for (const line of head) {
-      const m = /recrutement\s+(?:de |d['’])\s*((?:\(?\d{1,3}\)?|une?|des|plusieurs)\s+)(\p{L}.{3,110})$/iu.exec(line.text)
+      const m = /recrutement\s+(?:de |d['’])\s*((?:\(?\d{1,3}\)?|un\(e\)|une?|des|plusieurs|deux|trois|quatre|cinq|six|dix|quinze|vingt)\s+)(\p{L}.{3,110})$/iu.exec(line.text)
       const t = m && tidyTitle(m[2].split(/\s+(?:pour|au profit|au sein|au b[ée]n[ée]fice|dans le cadre|bas[ée]|chez|à (?=\p{Lu}))|[.;:]\s/iu)[0])
       if (t && plausibleTitle(t)) {
         title = { value: t, confidence: "probable", source: cut(line.text) }
@@ -610,7 +693,7 @@ function findTitleCompany(lines: Line[], labels: Map<LabelKey, { value: string; 
     for (const line of head) {
       const m = /(?:poste|fonction|position|role|r[ôo]le) (?:de |d'|d’|du |of )\s*(?:une? )?(["«“]?\s*[\p{L}(][^.,;:!\n]{3,90})/iu.exec(line.text)
       const t = m && tidyTitle(m[1].split(/\s+(?:pour|bas[ée]|à|au sein|chez|dans|est|sont|en (?:CDI|CDD))\s/iu)[0])
-      if (t && plausibleTitle(t) && !/^(travail|responsabilite|debutant)/.test(norm(t))) {
+      if (t && plausibleTitle(t) && !/^(travail|responsabilite|debutant|direction)/.test(norm(t))) {
         title = { value: t, confidence: "probable", source: cut(line.text) }
         break
       }
@@ -623,7 +706,7 @@ function findTitleCompany(lines: Line[], labels: Map<LabelKey, { value: string; 
       if (company && same(text, company.value)) continue
       const split = splitDash(text)
       const t = tidyTitle(split && (!company || same(split[1], company.value) || citiesIn(norm(split[1])).length) ? split[0] : text)
-      if (!plausibleTitle(t) || citiesIn(norm(t)).length === 1 && norm(t).length < 14) continue
+      if (!plausibleTitle(t) || (looksLikeNeed(t) && !JOB.test(norm(t))) || citiesIn(norm(t)).length === 1 && norm(t).length < 14) continue
       if (split && !company && plausibleCompany(split[1]) && !citiesIn(norm(split[1])).length) company = { value: tidyCompany(split[1]), confidence: "guess", source: cut(line.text) }
       title = { value: t, confidence: "guess", source: cut(line.text) }
       break
@@ -631,10 +714,27 @@ function findTitleCompany(lines: Line[], labels: Map<LabelKey, { value: string; 
   }
   if (!company) {
     for (const line of lines) {
-      const m = /(?:\bchez|au sein (?:de la soci[ée]t[ée]|du groupe|du cabinet|de l['’]entreprise|de l['’]ONG|du|de la|de l['’]|de|d['’])|(?:pour le compte|au profit|au b[ée]n[ée]fice) (?:du|de la|de l['’]|de)|rejoignez|à propos (?:du|de la|de l['’]|de)|join|about)\s*(\p{Lu}[\p{L}\d&'’.-]*(?:\s+(?:\p{Lu}[\p{L}\d&'’.-]*|&|de|du|des|la|d['’]\p{Lu}\p{L}*|et(?= \p{Lu})))*)/u.exec(line.text)
+      const m = /(?:\bchez|au sein (?:de la soci[ée]t[ée]|du groupe|du cabinet|de l['’]entreprise|de l['’]ONG|du|de la|de l['’]|de|d['’])|(?:pour le compte|au profit|au b[ée]n[ée]fice) (?:du|de la|de l['’]|de)|[Rr]ejoign(?:ez|ons)(?: l['’][ée]quipe(?: de)?)?|à propos (?:du|de la|de l['’]|de)|join|about)\s*(\p{Lu}[\p{L}\d&'’.-]*(?:\s+(?:\p{Lu}[\p{L}\d&'’.-]*|&|de|du|des|la|d['’]\p{Lu}\p{L}*|et(?= \p{Lu})))*)/u.exec(line.text)
+      const owner = !m && /(?:g[ée]rante?|propri[ée]taire|patronn?e?|promot(?:eur|rice)|fondat(?:eur|rice)) (?:du|de la|de l['’])\s*(\p{Ll}+\s+\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*)*)/u.exec(line.text)
+      if (owner) {
+        company = { value: owner[1].charAt(0).toUpperCase() + owner[1].slice(1), confidence: "probable", source: cut(line.text) }
+        break
+      }
       const c = m && tidyCompany(m[1].replace(/\s+(?:de|du|des|la|&)$/, "").replace(COMPANY_STOP, ""))
       if (c && plausibleCompany(c) && !citiesIn(norm(c)).some((x) => norm(x.label) === norm(c)) && !countriesIn(norm(c)).length) {
         company = { value: c, confidence: "probable", source: cut(line.text) }
+        break
+      }
+    }
+  }
+  if (!company && title) {
+    // « Transports Faso - Ouagadougou », sous l'intitulé.
+    for (const line of lines.slice(0, 4)) {
+      const split = splitDash(line.text)
+      const n = split && norm(split[1])
+      if (!split || !n || same(split[0], title.value) || !plausibleCompany(split[0]) || readLabel(line) || GENERIC.test(norm(split[0]))) continue
+      if (citiesIn(n).some((c) => norm(c.label).length >= n.length - 3) || (citiesIn(n).length && countriesIn(n).length)) {
+        company = { value: tidyCompany(split[0]), confidence: "probable", source: cut(line.text) }
         break
       }
     }
@@ -654,7 +754,7 @@ function findTitleCompany(lines: Line[], labels: Map<LabelKey, { value: string; 
     const split = splitDash(title.value)
     if (split && same(split[1], company.value) && plausibleTitle(split[0])) title = { ...title, value: split[0] }
   }
-  return { title, company }
+  return { title, company, others }
 }
 
 function listedPositions(lines: Line[]) {
@@ -691,7 +791,8 @@ function findSector(title: string, company: string, label: { value: string; line
   for (const [id, re] of SECTOR_KEYWORDS) {
     const g = new RegExp(re.source, "g")
     if (re.test(T)) add(id, 5)
-    if (re.test(C)) add(id, 2.5)
+    // Hôtel, clinique, école, banque… : l'activité de l'employeur prime sur le métier.
+    if (re.test(C)) add(id, /^(hospitality|healthcare|education|banking|pharmaceutical)$/.test(id) ? 6 : 2.5)
     add(id, Math.min(3, [...body.matchAll(g)].length * 0.6))
   }
   const top = [...score].sort((a, b) => b[1] - a[1])[0]
@@ -728,6 +829,8 @@ const PROFILE_SENTENCE = /^((nous (recherchons|exigeons|demandons|attendons)|il 
 
 const REQUIREMENT = /^(?:etre |avoir |titulaire|bac ?\+|bac\b|bts\b|dut\b|licence|master|diplome|minimum|au moins|justifier|maitris|experience|bonnes? (?:connaissance|maitrise|capacite)|sens d|rigueur|permis|competences?|connaissances?|capacite|aptitude|excellente?|formation (?:en|de|bac)|niveau (?:bac|bts)|\+?\d+ ?(?:ans?|annees?) d'exp|bachelor|degree|proven|strong|fluen|ability|at least)/
 
+const isNeed = (l: string) => REQUIREMENT.test(norm(l)) || looksLikeNeed(l) || (l.length < 160 && splitNeeds(`x, ${l}, ${l}`).length === 3)
+
 /** Texte collé sur une seule ligne : on retrouve les rubriques « Titre : … Entreprise : … ». */
 function unfold(text: string) {
   if (text.split("\n").length > 4) return text
@@ -736,12 +839,82 @@ function unfold(text: string) {
   return (text.match(label)?.length ?? 0) >= 3 ? text.replace(label, "\n") : text
 }
 
+/** Range chaque phrase dans sa rubrique ; l'ordre du texte est gardé à l'intérieur de chacune. */
+function arrange(lines: Line[], consumed: Set<Line>, title: string) {
+  const blocks: Record<Exclude<Block, "profile">, string[]> = { intro: [], missions: [], hours: [], contract: [], benefits: [], other: [], apply: [] }
+  const requirements: string[] = []
+  const FROM: Record<Section, Block | null> = { intro: null, missions: "missions", profile: "profile", apply: "apply", benefits: "benefits", about: "intro" }
+  let current: Block | null = null
+  const dot = (s: string) => (/[.!?:…]$/.test(s) ? s : `${s}.`)
+  const put = (block: Block, s: string, bullet: boolean) => {
+    if (block === "profile") {
+      const needs = readProfile(s) ?? splitNeeds(s)
+      requirements.push(...(needs.length === 1 && /^nous /i.test(s) ? [s] : needs))
+      return
+    }
+    if (block === "missions") {
+      const m = readMissions(s)
+      if (m?.under) blocks.missions.push(`${m.under} :`)
+      blocks.missions.push(...(m ? m.items : bullet ? [trimValue(s)] : splitTasks(s)).map((x) => `• ${x}`))
+      return
+    }
+    if (block === "apply") {
+      const docs = readDocuments(s)
+      if (docs) {
+        blocks.apply.push("Dossier à fournir :", ...docs.items.map((x) => `• ${x}`))
+        if (docs.rest) blocks.apply.push(dot(docs.rest))
+        return
+      }
+    }
+    blocks[block].push(bullet && block !== "intro" ? `• ${trimValue(s)}` : s)
+  }
+  lines.forEach((line, i) => {
+    if (consumed.has(line) || ADMIN_LINE.test(line.n) || profileFact(line) !== undefined) return
+    const section = readSection(line)
+    const label = readLabel(line)
+    if (section && !(label?.value && label.key !== "title" && section.section !== "profile")) {
+      current = FROM[section.section]
+      if (!section.rest) return
+      if (/^contacts?\b/.test(line.n)) return put("apply", line.text, false)
+      // « Formation : Bac+3 en comptabilité » reste entier ; « Profil : … » est découpé.
+      const whole = section.section === "profile" && !/^(profil|exigence|requirement|qualification|competence)/.test(line.n)
+      for (const s of whole ? [line.text] : sentences(section.rest)) {
+        const kind = classify(s)
+        put(kind === "apply" ? "apply" : kind === "missions" && current !== "profile" ? "missions" : kind === "profile" && current !== "missions" ? "profile" : (current ?? kind), s, false)
+      }
+      return
+    }
+    if (i < 3 && title && ((GENERIC.test(line.n) && line.text.split(/\s+/).length <= 4) || (norm(line.text).includes(norm(title)) && line.text.length < title.length + 25 && !/[.]$/.test(line.text)))) return
+    const kind = classify(line.text)
+    // Une puce suit sa rubrique ; une phrase est rangée d'après son sens, sinon là où elle se trouve.
+    if (line.bullet && !(kind !== "other" && (/[.]$/.test(line.text) || readMissions(line.text)))) return put(current ?? (REQUIREMENT.test(line.n) ? "profile" : kind === "other" ? "missions" : kind), line.text, true)
+    if (kind !== "other") return put(kind === "intro" && current === "profile" ? "profile" : kind, line.text, false)
+    // « Notre usine transforme… » au milieu des missions : une présentation, pas une tâche.
+    if (current === "missions" && lines.some((l) => sentences(l.text).length && !l.bullet) && isStatement(line.text)) return put(/\b(?:notre|nos|nous|fabrique|leader|fondee?|specialise)/.test(line.n) ? "intro" : "other", line.text, false)
+    const started = Object.entries(blocks).some(([k, v]) => k !== "intro" && v.length) || requirements.length > 0
+    put(current ?? (started ? "other" : "intro"), line.text, false)
+  })
+  const description: string[] = []
+  if (blocks.intro.length) description.push(blocks.intro.join(" "))
+  for (const k of ["missions", "hours", "contract", "benefits", "other", "apply"] as const) if (blocks[k].length) description.push(HEADINGS[k], ...blocks[k])
+  return { description, requirements }
+}
+
 export function extractOffer(raw: string, now = new Date()): Extraction {
   const text = unfold(cleanPaste(raw))
   const all = text.split("\n").filter((l) => l.trim()).map(toLine).filter((l) => l.text && !BANNER.test(l.n))
   // Coordonnées du recruteur (formulaire « Proposer une offre ») : jamais mélangées à l'annonce publique.
   const cutAt = all.findIndex((l) => RECRUITER.test(l.n))
-  const lines = cutAt > 0 ? all.slice(0, cutAt) : all
+  let lines = cutAt > 0 ? all.slice(0, cutAt) : all
+  // Texte rédigé d'un bloc : une phrase par ligne pour la lecture, puis rubriques à la fin.
+  const reorganize = needsReorganizing(lines.map((l) => l.text.replace(/^(?:description|descriptif)[^:]{0,20}:\s*/i, "")), lines.some((l) => !!readSection(l) && !/^(description|descriptif)/.test(l.n)), cutAt <= 0 && cleanPaste(raw).split("\n").some((p) => sentences(p).length >= 4))
+  if (reorganize) {
+    lines = lines.flatMap((l) => {
+      const inline = /^((?:description|descriptif)(?: du poste| de l['’](?:offre|annonce))?)\s*:\s*(\S.*)$/i.exec(l.text)
+      if (inline) return [toLine(`${inline[1]} :`), ...sentences(inline[2]).map(toLine)]
+      return l.bullet ? [l] : sentences(l.text).map(toLine)
+    }).filter((l) => l.text)
+  }
   const recruiter = cutAt > 0 ? all.slice(cutAt + 1) : []
   const fields: Extraction["fields"] = {}
   const notes: string[] = []
@@ -766,6 +939,7 @@ export function extractOffer(raw: string, now = new Date()): Extraction {
       if (!l.value) consumed.add(lines[i + 1])
       return
     }
+    if (l.key === "title" && isInfinitive(value.split(/\s/)[0]) && value.includes(" ")) return
     // « Poste : » suivi d'une longue phrase, ou « Contrat » dans une phrase : pas une valeur de champ.
     if (l.key !== "salary" && l.key !== "expire" && value.length > 160) return
     if (l.key === "title") titles.push(value)
@@ -803,7 +977,8 @@ export function extractOffer(raw: string, now = new Date()): Extraction {
   const link = findLink(lines)
   if (link) fields.link = link
 
-  const { title, company } = findTitleCompany(lines, labels, mail?.value ?? "")
+  const { title, company, others } = findTitleCompany(lines, labels, mail?.value ?? "")
+  if (others.length && distinct.size < 2) notes.push(`Le texte annonce aussi : ${others.join(", ")}. Publiez une offre par poste.`)
   if (title) fields.title = title
   if (company) fields.company = company
 
@@ -867,6 +1042,11 @@ export function extractOffer(raw: string, now = new Date()): Extraction {
     // Une ligne « Date limite : … » ou « Candidature : … » referme la section Profil.
     if (current === "profile" && label && ["expire", "mail", "link", "salary", "start", "published"].includes(label.key)) current = "apply"
     if (current === "profile" && /(envoy|adress|transmett|soumett|merci de|send your|deposer).{0,60}(cv|candidature|dossier|application|resume)|^(nb|n\.b|objet)\b.{0,3}[:.]|^(candidatures?|postul|apply\b|to apply)/.test(line.n)) current = "apply"
+    // Après des puces de profil, une phrase sur le contrat, la paie ou le dossier n'est plus une exigence.
+    if (current === "profile" && !line.bullet && !label) {
+      const kind = classify(line.text)
+      if (kind === "apply" || (["contract", "hours", "benefits"].includes(kind) && requirements.length > 0 && lines[i - 1]?.bullet)) current = "apply"
+    }
     // Titre déjà repris : la ligne d'accroche identique n'est pas répétée.
     if (i < 3 && title && (GENERIC.test(line.n) || (norm(line.text).includes(norm(title.value)) && line.text.length < title.value.length + 60 && !/[.]$/.test(line.text)))) return
     if (current === "profile") requirements.push(trimValue(line.text))
@@ -883,6 +1063,25 @@ export function extractOffer(raw: string, now = new Date()): Extraction {
     for (let i = description.length - 1; i >= 0; i--) {
       if (description[i].startsWith("• ") && REQUIREMENT.test(norm(description[i].slice(2)))) requirements.unshift(description.splice(i, 1)[0].slice(2))
     }
+  }
+  // Exigences écrites à la suite, sans titre ni puce (« Bac+5 en informatique », « Minimum 2 ans d'expérience »…).
+  if (!reorganize) {
+    const plain = (l: string) => !/^• |[:：]\s*$|@|https?:/.test(l) && l.length < 200 && !/^[^:]{3,40} : /.test(l)
+    let at = description.length
+    while (at > 0 && (plain(description[at - 1]) || isNeed(description[at - 1]))) at--
+    while (at < description.length && !isNeed(description[at])) at++
+    const run = description.slice(at)
+    if (run.length >= 2 && run.filter(isNeed).length * 2 >= run.length && !run.some((l) => ["apply", "contract"].includes(classify(l)))) {
+      requirements.push(...description.splice(at))
+      profileExplicit = true
+    }
+  }
+  if (reorganize) {
+    const sorted = arrange(lines, consumed, title?.value ?? "")
+    description.splice(0, description.length, ...sorted.description)
+    requirements.splice(0, requirements.length, ...sorted.requirements)
+    prose.length = 0
+    if (sorted.requirements.length) profileExplicit = true
   }
   requirements.unshift(...prose)
   requirements.push(...facts)
@@ -903,6 +1102,7 @@ export function extractOffer(raw: string, now = new Date()): Extraction {
   if (deadlines.size > 1) notes.push(`Dates limites différentes dans le texte : ${[...deadlines].map((d) => d.split("-").reverse().join("/")).join(" et ")}.`)
   if (lines.some((l) => /^mise en avant\s*:\s*(oui|yes)/.test(l.n))) notes.push("Le recruteur demande une mise en avant.")
   if (recruiter.length) notes.push(`Coordonnées du recruteur laissées hors de l'annonce : ${recruiter.map((l) => trimValue(l.text.replace(/^[^:]*:/, ""))).filter((x) => !UNKNOWN.test(norm(x))).join(" · ")}.`)
+  notes.push(...ambiguities(lines.map((l) => (/[.!?:]$/.test(l.text) ? l.text : `${l.text}.`)).join(" "), { title: fields.title?.value, company: fields.company?.value, mail: fields.mail?.value, type: fields.type?.value }))
   if (expire && expire.value < now.toISOString().slice(0, 10)) notes.push("La date limite trouvée est déjà passée.")
   return { fields, notes }
 }

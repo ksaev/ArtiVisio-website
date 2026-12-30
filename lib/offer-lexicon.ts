@@ -123,7 +123,7 @@ export const SECTOR_KEYWORDS: [string, RegExp][] = [
   ["design", /graphiste|infographiste|\bdesigner\b|direct(eur|rice) artistique/],
   ["human_resources", /ressources humaines|\brh\b|recruteur|gestionnaire de paie|talent acquisition/],
   ["administration", /secretaire|assistant(e|·e)?s? (administrati|de direction)|office manager|receptionniste|standardiste|hotesse d'accueil/],
-  ["logistics", /logisti|magasinier|gestionnaire de stock|\bentrepot|approvisionnement/],
+  ["logistics", /logisti|magasinier|gestionnaire de stock|\bentrepot|approvisionnement|warehouse/],
   ["supply_chain", /supply chain|\bachet(eur|euse)|responsable achats/],
   ["transport", /\bchauffeur|conduct(eur|rice)s? (poids lourd|de vehicule|vl|pl|livreur)|\blivreur|\bcoursier/],
   ["import_export", /\btransit(aire)?\b|declarant en douane|douani/],

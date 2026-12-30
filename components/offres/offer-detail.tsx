@@ -1,5 +1,6 @@
 "use client"
 
+import { OfferText } from "@/components/offres/offer-text"
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { MotionConfig, motion } from "framer-motion"
@@ -246,13 +247,7 @@ export default function OfferDetail({ slug }: { slug: string }) {
                   <section aria-labelledby="mission-title">
                     <h2 id="mission-title" className="text-xs font-bold uppercase tracking-[0.18em] text-amber-800">Le poste</h2>
                     <div className="mt-4 space-y-3 text-[1rem] leading-[1.75] av-ink-soft">
-                      {job.description
-                        .split(/\n+/)
-                        .map((p) => p.replace(LEADING_SYMBOLS, "").trim())
-                        .filter(Boolean)
-                        .map((p, i) => (
-                          <p key={i}>{p}</p>
-                        ))}
+                      <OfferText text={job.description} />
                     </div>
                   </section>
                 )}

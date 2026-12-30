@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import confetti from "canvas-confetti"
 import { motion } from "framer-motion"
 import ReCAPTCHA from "react-google-recaptcha"
+import { readForPublicForm, type PublicOffer } from "@/lib/offer-public-form"
 
 const domaines = [
   "Technologie & Informatique",
@@ -95,6 +96,34 @@ export default function FormulaireOffre() {
   })
   
 
+  // Annonce collée : on remplit les champs vides (ou remplis par une lecture précédente), jamais ce qui a été saisi à la main.
+  const [annonce, setAnnonce] = useState("")
+  const [lecture, setLecture] = useState<{ remplis: number; gardes: number; manquants: string[]; notes: string[] } | null>(null)
+  const auto = useRef<Partial<PublicOffer>>({})
+  const [avant, setAvant] = useState<string | null>(null)
+
+  const analyser = (texte: string, remplacerDescription = false) => {
+    if (texte.trim().length < 20) return
+    const { values, notes } = readForPublicForm(texte)
+    const next = { ...form }
+    let remplis = 0, gardes = 0
+    for (const [k, value] of Object.entries(values) as [keyof PublicOffer, string][]) {
+      const libre = !form[k].trim() || form[k] === auto.current[k] || (k === "description" && remplacerDescription)
+      if (libre) { next[k] = value; auto.current[k] = value; remplis++ } else if (form[k] !== value) gardes++
+    }
+    // Une nouvelle annonce ne garde pas les réponses lues dans la précédente.
+    if (!remplacerDescription) for (const k of Object.keys(auto.current) as (keyof PublicOffer)[])
+      if (!values[k] && form[k] === auto.current[k]) { next[k] = ""; delete auto.current[k] }
+    setForm(next)
+    const attendus: [keyof PublicOffer, string][] = [["titre", "titre du poste"], ["entreprise", "entreprise"], ["localisation", "localisation"], ["typePoste", "type de poste"], ["domaine", "domaine"], ["niveau", "niveau de responsabilité"], ["anneesExperience", "années d'expérience"], ["niveauEtudes", "niveau d'études"], ["dateLimite", "date limite"], ["mail", "adresse de candidature"]]
+    setLecture({ remplis, gardes, manquants: attendus.filter(([k]) => !next[k]).map(([, l]) => l), notes })
+  }
+
+  const mettreEnForme = () => {
+    setAvant(form.description)
+    analyser(form.description, true)
+  }
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) => {
@@ -178,6 +207,10 @@ export default function FormulaireOffre() {
         mailpro: "",
         local: ""
       })
+      auto.current = {}
+      setAnnonce("")
+      setLecture(null)
+      setAvant(null)
       setToastStatus("success")
       setToastProgress(100)
       launchConfetti()
@@ -223,6 +256,60 @@ export default function FormulaireOffre() {
         className="max-w-3xl mx-auto p-8 bg-amber-200/5 rounded-xl shadow-lg space-y-6"
       >
       
+        <section aria-labelledby="annonce-title" className="rounded-xl border-2 border-dashed border-amber-500 bg-white p-5">
+          <h2 id="annonce-title" className="text-lg font-bold text-amber-900">Vous avez déjà une annonce ?</h2>
+          <p id="annonce-aide" className="mt-1 text-sm text-gray-700">
+            Collez-la telle quelle, même en vrac ou venant de WhatsApp : le formulaire se remplit et le texte est rangé par rubriques. Rien n&apos;est envoyé avant votre validation.
+          </p>
+          <textarea
+            id="annonce"
+            aria-labelledby="annonce-title"
+            aria-describedby="annonce-aide"
+            value={annonce}
+            onChange={(e) => setAnnonce(e.target.value)}
+            onPaste={(e) => {
+              const colle = e.clipboardData.getData("text")
+              if (annonce.trim() || colle.trim().length < 80) return
+              e.preventDefault()
+              setAnnonce(colle)
+              analyser(colle)
+            }}
+            maxLength={20000}
+            rows={6}
+            placeholder="Collez votre annonce ici"
+            className="mt-3 w-full resize-y rounded border-2 border-amber-500 px-4 py-3 focus:outline-none focus:ring-2"
+          />
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button type="button" onClick={() => analyser(annonce)} disabled={annonce.trim().length < 20} className="min-h-11 rounded-full bg-amber-700 px-6 font-semibold text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-50">
+              Remplir le formulaire
+            </button>
+            {annonce && (
+              <button type="button" onClick={() => { setAnnonce(""); setLecture(null) }} className="min-h-11 rounded-full border border-amber-700 px-6 font-semibold text-amber-900 hover:bg-amber-50">
+                Vider ce texte
+              </button>
+            )}
+          </div>
+          <div role="status" aria-live="polite">
+            {lecture && (
+              <div className="mt-4 space-y-3 rounded-lg bg-amber-50 p-4 text-sm text-gray-800">
+                <p className="font-semibold text-amber-900">
+                  {lecture.remplis === 0 ? "Aucune information reconnue." : lecture.remplis === 1 ? "1 champ rempli." : `${lecture.remplis} champs remplis.`} Relisez avant d&apos;envoyer.
+                  {lecture.gardes > 0 && " Vos propres réponses ont été gardées."}
+                </p>
+                {lecture.manquants.length > 0 && <p><strong>À compléter :</strong> {lecture.manquants.join(", ")}.</p>}
+                {lecture.notes.length > 0 && (
+                  <div>
+                    <strong>À éclaircir pour attirer de bons candidats :</strong>
+                    <ul className="mt-1 list-disc space-y-1 pl-5">
+                      {lecture.notes.map((n) => <li key={n}>{n}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
         <h3 className="text-xl pt-8 font-extrabold text-amber-900 mb-6 underline justify-center text-center ">
               Informations relatives à l’offre
         </h3>
@@ -390,9 +477,19 @@ export default function FormulaireOffre() {
             onChange={handleChange}
             placeholder="Description de l'offre"
             required
-            rows={5}
-            className="w-full border-2 border-amber-500 rounded px-4 py-3  resize-none focus:outline-none focus:ring-2 "
+            rows={form.description.length > 300 ? 16 : 6}
+            maxLength={10000}
+            className="w-full border-2 border-amber-500 rounded px-4 py-3  resize-y focus:outline-none focus:ring-2 "
           />
+          {avant !== null && avant !== form.description ? (
+            <button type="button" onClick={() => { setForm((p) => ({ ...p, description: avant })); setAvant(null) }} className="mt-2 min-h-11 text-sm font-semibold text-amber-900 underline underline-offset-4">
+              Revenir à mon texte
+            </button>
+          ) : form.description.trim().length > 200 && !/^Missions :$/m.test(form.description) ? (
+            <button type="button" onClick={mettreEnForme} className="mt-2 min-h-11 text-sm font-semibold text-amber-900 underline underline-offset-4">
+              Ranger ce texte par rubriques
+            </button>
+          ) : null}
         </div>
 
         <div>
@@ -403,7 +500,8 @@ export default function FormulaireOffre() {
             Salaire
           </label>
           <input
-            type="number"
+            type="text"
+            maxLength={120}
             id="salaire"
             name="salaire"
             value={form.salaire}

@@ -1,5 +1,6 @@
 // Contrôle d'une offre avant publication : ce qui bloque, ce qui présente un risque, ce qui peut être amélioré.
 // Chaque point est justifié en clair ; la décision reste à l'administrateur.
+import { weeklyHours } from "./offer-prose"
 import { FREE_MAIL, norm, type OfferField } from "./offer-extract"
 
 export type ReviewLevel = "block" | "risk" | "improve"
@@ -17,7 +18,8 @@ const MONEY = [
   /formation (obligatoire et )?payante/,
 ]
 const NEGATED = /\b(aucun|aucune|sans|gratuit|gratuite|jamais|ne (demande|exige|percoi)|n'est (exige|demande|percu)|pas de|no fees?)\b/
-const SENSITIVE = /(numero de carte|code (secret|pin)|mot de passe|releve bancaire|photo (en pied|en maillot|du corps))/
+const SENSITIVE = /(numero de carte|code (secret|pin)|mot de passe|releve bancaire|photo (en pied|en maillot|du corps|entiere|integrale|de plain[- ]pied|corps entier))/
+const IDENTITY = /\b(cni|carte (nationale )?d'identite|passeport|extrait (d'acte )?de naissance|acte de naissance|piece d'identite)\b/
 const NO_PROMISE = /\b(sans|ni|aucuns?|pas de|non)\b[^.]{0,40}revenus? (garantis?|fixes?)/
 const TOO_GOOD = /(gagnez jusqu'a|revenus? garantis?|argent facile|sans (diplome|experience) .{0,30}(gagn|salaire)|embauche immediate sans entretien)/
 const CRITERIA = /(de sexe (masculin|feminin)|sexe ?: ?(masculin|feminin|homme|femme)|jeunes? (femmes?|filles?|hommes?)|hommes? uniquement|femmes? uniquement|celibataire|bonne presentation physique|agee?s? de (moins|plus|\d)|age (maximum|limite)|moins de \d\d ans|\d\d ans (maximum|au plus))/
@@ -54,6 +56,10 @@ export function reviewOffer(v: ReviewValues, opts: { mode: "create" | "edit"; id
   if (lines.some((l) => MONEY.some((re) => re.test(l)) && !NEGATED.test(l))) add("risk", "money", "Le texte semble demander de l'argent au candidat : signe fréquent d'arnaque", "description")
   if (lines.some((l) => SENSITIVE.test(l))) add("risk", "sensitive", "Données sensibles demandées au candidat", "description")
   if (lines.some((l) => TOO_GOOD.test(l) && !NO_PROMISE.test(l))) add("risk", "promise", "Promesse de gain ou d'embauche peu crédible", "description")
+  // Pièces d'identité dès la candidature : utiles à l'embauche seulement, risque d'usurpation si l'annonce est fausse.
+  if (lines.some((l) => IDENTITY.test(l) && !/titulaire|etre muni|se presenter/.test(l))) add("risk", "identity", "Pièces d'identité demandées dès la candidature : à réserver aux candidats retenus", "description")
+  const hours = v.description.split(/\n|(?<=[.!?])\s/).map(weeklyHours).find((h) => h !== null)
+  if (hours && hours > 48) add("risk", "hours", `Horaires annoncés d'environ ${String(hours).replace(".", ",")} h par semaine, pauses comprises : à vérifier avec l'employeur`, "description")
   const criteria = lines.map((l) => CRITERIA.exec(l)?.[0]).find(Boolean)
   if (criteria) add("risk", "criteria", `Critère d'âge, de sexe ou de situation (« ${criteria} ») : potentiellement discriminatoire`, "requirements")
   if (SHORT_LINK.test(v.link)) add("risk", "short", "Lien raccourci : ouvrez-le et remplacez-le par l'adresse finale", "link")
