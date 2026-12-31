@@ -54,10 +54,10 @@ describe("POST /api/jobs/user-offers", () => {
     const { reference } = await res.json()
     expect(reference).toMatch(/^AV-\d{6}-[0-9A-F]{6}$/)
     expect(h.send).toHaveBeenCalledTimes(1)
-    expect(h.send.mock.calls[0][0]).toMatchObject({ to: "offres@artivisio.com", replyTo: "awa@exemple.com" })
+    expect(h.send.mock.calls[0][0]).toMatchObject({ to: "contact@artivisio.com", replyTo: "awa@exemple.com" })
     expect(h.send.mock.calls[0][0].html).toContain("0708091011")
     for (const f of h.later) await f()
-    expect(h.send.mock.calls[1][0]).toMatchObject({ to: "awa@exemple.com", replyTo: "offres@artivisio.com" })
+    expect(h.send.mock.calls[1][0]).toMatchObject({ to: "awa@exemple.com", replyTo: "contact@artivisio.com" })
     expect(h.centrale).toHaveBeenCalledTimes(1)
   })
   it("accepte un simple numéro : pas d'accusé de réception par e-mail", async () => {
@@ -95,7 +95,7 @@ describe("protection contre les abus", () => {
     for (let i = 0; i < DAILY.ip; i++) expect((await post({ titre: `Poste ${i}`, mailpro: `p${i}@exemple.com` }, from("41.0.0.1"))).status).toBe(200)
     const res = await post({ titre: "Poste de trop", mailpro: "autre@exemple.com" }, from("41.0.0.1"))
     expect([res.status, sent()]).toEqual([429, DAILY.ip])
-    expect((await res.json()).error).toContain("offres@artivisio.com")
+    expect((await res.json()).error).toContain("contact@artivisio.com")
     expect((await post({ titre: "Voisin", mailpro: "voisin@exemple.com" }, from("41.0.0.2"))).status).toBe(200)
   })
   it("limite un même contact, même s'il change d'adresse IP", async () => {

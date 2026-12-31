@@ -1,6 +1,7 @@
 // POST /api/contact : message du formulaire de contact
 import { after, NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { TEAM_MAILBOX, mailSender } from "@/lib/offer-mail";
 import { sendToCentrale } from "@/lib/centrale";
 import { cleanLine, cleanText, escapeHtml, escapeMultiline, isEmail } from "@/lib/security";
 import { forgetOldSubmissions, openForm, reserveSubmission, tooManyLinks, type Refusal } from "@/lib/submission-guard";
@@ -50,8 +51,8 @@ export async function POST(req: NextRequest) {
     });
 
     await transporter.sendMail({
-      from: `"Artivisio" <contact.artivisio@gmail.com>`,
-      to: "contact@artivisio.com",
+      from: mailSender("ArtiVisio", process.env.SMTP_USER, "contact.artivisio@gmail.com"),
+      to: TEAM_MAILBOX,
       replyTo: { name: `${firstName} ${lastName}`, address: email },
       subject: `Contact client site web${subject ? ` : ${subject}` : ""}`,
       html: `

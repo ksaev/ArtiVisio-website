@@ -2,6 +2,11 @@
 // Les libellés « Champ : valeur » sont ceux que lit lib/offer-extract.ts : l'e-mail collé dans l'administration remplit la fiche.
 import { escapeHtml as e, escapeMultiline } from "./security"
 
+/** Boîte unique de l'équipe : offres et messages y arrivent ensemble. */
+export const TEAM_MAILBOX = "contact@artivisio.com"
+/** L'expéditeur est le compte SMTP configuré : en changer dans les variables suffit, sans toucher au code. */
+export const mailSender = (name: string, account: string | undefined, fallback: string) => ({ name, address: account?.includes("@") ? account : fallback })
+
 export type OfferSubmission = {
   titre: string; entreprise: string; localisation: string; typeContrat: string; typePoste: string; domaine: string; niveau: string
   description: string; profil: string; salaire: string; anneesExperience: string; niveauEtudes: string; dateLimite: string; datePublication: string

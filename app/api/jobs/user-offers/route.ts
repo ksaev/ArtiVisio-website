@@ -3,15 +3,15 @@ import { after, NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { sendToCentrale } from "@/lib/centrale";
 import { randomBytes } from "node:crypto";
-import { receiptEmail, teamEmail, type OfferSubmission } from "@/lib/offer-mail";
+import { TEAM_MAILBOX, mailSender, receiptEmail, teamEmail, type OfferSubmission } from "@/lib/offer-mail";
 import { readChannel } from "@/lib/offer-public-form";
 import { LIMITS, forgetOldSubmissions, openForm, reserveSubmission, tooManyLinks, type Refusal } from "@/lib/submission-guard";
 import { cleanLine, cleanText, isEmail } from "@/lib/security";
 
 const REFUSALS: Record<Refusal, string> = {
-  ip: `Limite atteinte : ${LIMITS.offre.ip} offres par jour depuis une même connexion. Réessayez demain ou écrivez à offres@artivisio.com.`,
-  contact: `Limite atteinte : ${LIMITS.offre.contact} offres par jour pour un même contact. Réessayez demain ou écrivez à offres@artivisio.com.`,
-  total: "Nous avons reçu beaucoup d'offres aujourd'hui. Réessayez demain ou écrivez à offres@artivisio.com.",
+  ip: `Limite atteinte : ${LIMITS.offre.ip} offres par jour depuis une même connexion. Réessayez demain ou écrivez à contact@artivisio.com.`,
+  contact: `Limite atteinte : ${LIMITS.offre.contact} offres par jour pour un même contact. Réessayez demain ou écrivez à contact@artivisio.com.`,
+  total: "Nous avons reçu beaucoup d'offres aujourd'hui. Réessayez demain ou écrivez à contact@artivisio.com.",
   doublon: "Cette offre nous est déjà parvenue aujourd'hui. Inutile de la renvoyer : notre équipe l'analyse.",
 };
 
@@ -70,6 +70,7 @@ export async function POST(req: NextRequest) {
     const reference = `AV-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${randomBytes(3).toString("hex").toUpperCase()}`;
     const mail = teamEmail(f, reference);
 
+    const sender = mailSender("ArtiVisio Offres", process.env.SMTP_USER_OFFRES, "artivisio.offres@gmail.com");
     const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT),
@@ -78,9 +79,9 @@ export async function POST(req: NextRequest) {
     });
 
     await transporter.sendMail({
-      from: `"Artivisio Offres" <artivisio.offres@gmail.com>`,
-      to: "offres@artivisio.com",
-      replyTo: f.mailpro || process.env.SMTP_USER_OFFRES,
+      from: sender,
+      to: TEAM_MAILBOX,
+      replyTo: f.mailpro || undefined,
       ...mail,
     });
     release = async () => {}; // e-mail parti : l'envoi compte
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
     if (f.mailpro) {
       after(async () => {
         try {
-          await transporter.sendMail({ from: `"ArtiVisio Offres" <artivisio.offres@gmail.com>`, to: f.mailpro, replyTo: "offres@artivisio.com", ...receiptEmail(reference) });
+          await transporter.sendMail({ from: sender, to: f.mailpro, replyTo: TEAM_MAILBOX, ...receiptEmail(reference) });
         } catch (error) {
           console.error("Accusé de réception non envoyé", { reference, erreur: error instanceof Error ? error.name : "inconnue" });
         }
