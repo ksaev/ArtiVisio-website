@@ -45,6 +45,8 @@ export default function Footer() {
   const [subscribing, setSubscribing] = useState(false);
   const captchaRef = useRef<ReCAPTCHA>(null);
   const trapRef = useRef<HTMLInputElement>(null);
+  const linksRef = useRef<HTMLDivElement>(null);
+  const floatingRef = useRef<HTMLDivElement>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
@@ -61,6 +63,22 @@ export default function Footer() {
     return () => {
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", handleScroll);
+    };
+  }, []);
+
+  // En bas de page, les boutons flottants s'arrêtent au-dessus de la newsletter au lieu de recouvrir « S'inscrire ».
+  useEffect(() => {
+    const dock = () => {
+      if (!linksRef.current || !floatingRef.current) return;
+      const covered = window.innerHeight - linksRef.current.getBoundingClientRect().bottom;
+      floatingRef.current.style.bottom = `${Math.max(32, covered + 16)}px`;
+    };
+    dock();
+    window.addEventListener("scroll", dock, { passive: true });
+    window.addEventListener("resize", dock);
+    return () => {
+      window.removeEventListener("scroll", dock);
+      window.removeEventListener("resize", dock);
     };
   }, []);
 
@@ -179,7 +197,7 @@ export default function Footer() {
     <footer className="bg-gray-900 text-white">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         {/* Main Footer Content */}
-        <div className="py-16">
+        <div ref={linksRef} className="py-16">
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-12">
             {/* Brand Section */}
             <motion.div
@@ -333,12 +351,13 @@ export default function Footer() {
         </motion.div>
       </div>
 
+      <div ref={floatingRef} className="pointer-events-none fixed bottom-8 right-8 z-40 flex flex-col gap-2">
       <Button
         aria-label="Contact WhatsApp"
         onClick={scrollToTopWhatsApp}
-        className={`sm:w-14 sm:h-14 fixed bottom-24 right-8 w-14 h-14 rounded-full bg-gradient-to-r from-green-800 to-green-700 hover:from-green-600 hover:to-green-900 text-white shadow-2xl transition-all duration-300 z-40 ${
+        className={`sm:w-14 sm:h-14 w-14 h-14 rounded-full bg-gradient-to-r from-green-800 to-green-700 hover:from-green-600 hover:to-green-900 text-white shadow-2xl transition-all duration-300 ${
           showScrollTop
-            ? "opacity-100 translate-y-0"
+            ? "pointer-events-auto opacity-100 translate-y-0"
             : "opacity-0 translate-y-10 pointer-events-none"
         }`}
       >
@@ -348,14 +367,15 @@ export default function Footer() {
       <Button
         aria-label="Revenir en haut"
         onClick={scrollToTop}
-        className={`sm:w-14 sm:h-14 fixed bottom-8 right-8 w-14 h-14 rounded-full bg-gradient-to-r from-amber-800 to-amber-700 hover:from-amber-600 hover:to-amber-700 text-white shadow-2xl transition-all duration-300 z-40 ${
+        className={`sm:w-14 sm:h-14 w-14 h-14 rounded-full bg-gradient-to-r from-amber-800 to-amber-700 hover:from-amber-600 hover:to-amber-700 text-white shadow-2xl transition-all duration-300 ${
           showScrollTop
-            ? "opacity-100 translate-y-0"
+            ? "pointer-events-auto opacity-100 translate-y-0"
             : "opacity-0 translate-y-10 pointer-events-none"
         }`}
       >
         <ArrowUp style={{ width: "30px", height: "30px" }} />
       </Button>
+      </div>
     </footer>
   );
 }
