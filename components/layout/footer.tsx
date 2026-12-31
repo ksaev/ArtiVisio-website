@@ -14,7 +14,9 @@ import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/language-context";
 import Link from "next/link";
 import Image from "next/image";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import ReCAPTCHA from "react-google-recaptcha";
+import { RobotTrap, captchaToken } from "@/components/ui/anti-robot";
 import { ArrowUp } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { Input } from "@/components/ui/input";
@@ -38,6 +40,11 @@ export default function Footer() {
   const { t } = useLanguage();
   const currentYear = new Date().getFullYear();
   const [email, setEmail] = useState("");
+  // Le script reCAPTCHA n'est chargé que si le visiteur touche au champ : le pied de page est sur toutes les pages.
+  const [captchaOn, setCaptchaOn] = useState(false);
+  const [subscribing, setSubscribing] = useState(false);
+  const captchaRef = useRef<ReCAPTCHA>(null);
+  const trapRef = useRef<HTMLInputElement>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
@@ -119,15 +126,25 @@ export default function Footer() {
   };
   const handleSubscribe = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (subscribing) return;
     if (!email) return toast.error("Veuillez entrer votre adresse e-mail.");
+    setCaptchaOn(true);
+    setSubscribing(true);
 
     const loadingToast = toast.loading("Envoi en cours...");
 
     try {
+      const recaptchaToken = await captchaToken(captchaRef);
+      if (!recaptchaToken)
+        throw new Error("La vérification anti-robot n'a pas abouti. Réessayez.");
       const res = await fetch("/api/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          siteWeb: trapRef.current?.value ?? "",
+          recaptchaToken,
+        }),
       });
 
       const text = await res.text(); // lire en texte brut
@@ -152,6 +169,9 @@ export default function Footer() {
           id: loadingToast,
         },
       );
+    } finally {
+      captchaRef.current?.reset();
+      setSubscribing(false);
     }
   };
 
@@ -264,17 +284,29 @@ export default function Footer() {
               <Input
                 type="email"
                 placeholder="Votre adresse e-mail"
+                aria-label="Votre adresse e-mail pour la newsletter"
+                autoComplete="email"
+                onFocus={() => setCaptchaOn(true)}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="border-amber-600 text-amber-400  hover:text-white transition-all duration-300 bg-transparent"
               />
               <Button
                 type="submit"
+                disabled={subscribing}
                 className="border-amber-600 text-amber-400 hover:bg-amber-600 hover:text-white transition-all duration-300 bg-transparent"
                 variant="outline"
               >
                 S’inscrire
               </Button>
+              <RobotTrap id="newsletter-site-web" inputRef={trapRef} />
+              {captchaOn && (
+                <ReCAPTCHA
+                  sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+                  size="invisible"
+                  ref={captchaRef}
+                />
+              )}
             </form>
           </div>
         </motion.div>

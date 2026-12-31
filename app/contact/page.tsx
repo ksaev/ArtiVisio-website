@@ -13,6 +13,7 @@ import { useState,useEffect, useRef } from "react"
 import { useToast } from "@/components/ui/use-toast"
 import { toast } from "react-hot-toast"
 import ReCAPTCHA from "react-google-recaptcha"
+import { RobotTrap, captchaToken } from "@/components/ui/anti-robot"
 
 
 
@@ -31,6 +32,7 @@ export default function ContactPage() {
  // const { toast } = useToast()
   const sectionRef = useRef<HTMLDivElement>(null)
   const recaptchaRef = useRef<ReCAPTCHA>(null)
+  const trapRef = useRef<HTMLInputElement>(null)
 
 
   useEffect(() => {
@@ -49,31 +51,34 @@ export default function ContactPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmitting) return
     setIsSubmitting(true)
-    
-    const token = await recaptchaRef.current?.executeAsync()
 
     try {
+      const token = await captchaToken(recaptchaRef)
+      if (!token) {
+        toast.error("La vérification anti-robot n'a pas abouti. Réessayez, ou écrivez-nous sur WhatsApp.")
+        return
+      }
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...formData, recaptchaToken: token }),
+        body: JSON.stringify({ ...formData, siteWeb: trapRef.current?.value ?? "", recaptchaToken: token }),
       })
 
-      recaptchaRef.current?.reset()
-
-      const result = await response.json()
+      const result = await response.json().catch(() => ({}))
 
       if (response.ok) {
         toast.success("Votre message a bien été envoyé. Notre équipe vous répondra sous peu")  
         setFormData({ firstName: "", lastName: "", email: "", subject: "", message: "" })
       } else {
-        toast.error("Une erreur est survenue. Veuillez réessayer plus tard.")
+        toast.error(response.status < 500 && result.error ? result.error : "Une erreur est survenue. Veuillez réessayer plus tard.")
       }
     } catch (error) {
       console.error("Erreur lors de l'envoi :", error)
       toast.error("Erreur réseau. Veuillez vérifier votre connexion Internet.")
     } finally {
+      recaptchaRef.current?.reset()
       setIsSubmitting(false)
     }
   }
@@ -226,6 +231,7 @@ export default function ContactPage() {
                       />
                     </div>
 
+                    <RobotTrap id="contact-site-web" inputRef={trapRef} />
                     <ReCAPTCHA
                       sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
                       size="invisible"

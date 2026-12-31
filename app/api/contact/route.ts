@@ -2,28 +2,22 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { sendToCentrale } from "@/lib/centrale";
-import {
-  clientIp, cleanLine, cleanText, escapeHtml, escapeMultiline, isEmail, rateLimit, verifyRecaptcha,
-} from "@/lib/security";
+import { cleanLine, cleanText, escapeHtml, escapeMultiline, isEmail } from "@/lib/security";
+import { forgetOldSubmissions, openForm, reserveSubmission, tooManyLinks, type Refusal } from "@/lib/submission-guard";
+
+const REFUSALS: Record<Refusal, string> = {
+  ip: "Limite de messages atteinte pour aujourd'hui. Écrivez-nous sur WhatsApp ou à contact@artivisio.com.",
+  contact: "Limite de messages atteinte pour aujourd'hui. Écrivez-nous sur WhatsApp ou à contact@artivisio.com.",
+  total: "Nous avons reçu beaucoup de messages aujourd'hui. Écrivez-nous sur WhatsApp ou à contact@artivisio.com.",
+  doublon: "Ce message nous est déjà parvenu. Inutile de le renvoyer : notre équipe vous répondra.",
+};
 
 export async function POST(req: NextRequest) {
+  let release = async () => {};
   try {
-    const ip = clientIp(req);
-    if (!rateLimit(`contact:${ip}`, 5, 60 * 60 * 1000)) {
-      return NextResponse.json({ error: "Trop de messages envoyés. Réessayez plus tard." }, { status: 429 });
-    }
-
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== "object") {
-      return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
-    }
-
-    if (!body.recaptchaToken) {
-      return NextResponse.json({ error: "reCAPTCHA token manquant." }, { status: 400 });
-    }
-    if (!(await verifyRecaptcha(body.recaptchaToken, ip))) {
-      return NextResponse.json({ error: "Échec de la validation reCAPTCHA." }, { status: 403 });
-    }
+    const form = await openForm(req, "contact", { hourly: 15, maxBytes: 40_000 });
+    if ("refusal" in form) return form.refusal;
+    const { body, ip } = form;
 
     const firstName = cleanLine(body.firstName, 100);
     const lastName = cleanLine(body.lastName, 100);
@@ -36,6 +30,16 @@ export async function POST(req: NextRequest) {
     }
     if (!isEmail(email)) {
       return NextResponse.json({ error: "Adresse e-mail invalide." }, { status: 400 });
+    }
+
+    if (tooManyLinks(`${subject} ${message}`, 5)) {
+      return NextResponse.json({ error: "Votre message contient trop de liens. Gardez seulement les liens utiles." }, { status: 400 });
+    }
+
+    const place = await reserveSubmission("contact", { ip, contact: email, content: `${email} ${subject} ${message}` });
+    release = place.release;
+    if (place.refused) {
+      return NextResponse.json({ error: REFUSALS[place.refused] }, { status: place.refused === "doublon" ? 409 : 429 });
     }
 
     const transporter = nodemailer.createTransport({
@@ -58,10 +62,13 @@ export async function POST(req: NextRequest) {
         <p><strong>Message :</strong><br/>${escapeMultiline(message)}</p>`,
     });
 
+    release = async () => {}; // e-mail parti : l'envoi compte
+    after(forgetOldSubmissions);
     // E-mail parti : la demande rejoint aussi la file commune, sans faire attendre le visiteur.
     after(() => sendToCentrale({ kind: "contact", name: `${firstName} ${lastName}`, email, subject: subject || "Message du site", message }));
     return NextResponse.json({ success: true, message: "Email envoyé avec succès" });
   } catch (error) {
+    await release();
     console.error("Erreur lors de l'envoi de l'email :", error);
     return NextResponse.json({ error: "Erreur lors de l'envoi du message." }, { status: 500 });
   }

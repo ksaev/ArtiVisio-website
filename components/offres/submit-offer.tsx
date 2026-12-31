@@ -8,6 +8,7 @@ import {
   DOMAINES, ETUDES, EXPERIENCES, NIVEAUX, TYPES_CONTRAT, TYPES_POSTE, readForPublicForm,
   type Origin, type PublicContact, type PublicOffer,
 } from "@/lib/offer-public-form"
+import { RobotTrap, captchaToken } from "@/components/ui/anti-robot"
 import { cn } from "@/lib/utils"
 
 type Form = PublicOffer & PublicContact
@@ -153,7 +154,7 @@ export function SubmitOffer() {
     setSending(true)
     setFailure("")
     try {
-      const recaptchaToken = await captcha.current?.executeAsync()
+      const recaptchaToken = await captchaToken(captcha)
       if (!recaptchaToken) {
         setFailure("La vérification anti-robot n'a pas abouti. Rechargez la page si besoin : votre texte est conservé.")
         return
@@ -356,10 +357,7 @@ export function SubmitOffer() {
                   <span>Je souhaite que mon offre soit mise en avant</span>
                 </label>
                 <div role="alert">{failure && <p className="mt-4 flex gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> {failure}</p>}</div>
-                <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
-                  <label htmlFor="site-web">Ne pas remplir</label>
-                  <input id="site-web" name="siteWeb" type="text" tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" ref={trap} />
-                </div>
+                <RobotTrap id="site-web" inputRef={trap} />
                 <button type="submit" disabled={sending} className="av-cta mt-4 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full px-6 text-lg font-semibold text-white disabled:cursor-wait disabled:opacity-70">
                   {sending ? <><Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Envoi en cours</> : <><Send className="h-5 w-5" aria-hidden="true" /> Envoyer mon offre</>}
                 </button>

@@ -5,49 +5,22 @@ import { sendToCentrale } from "@/lib/centrale";
 import { randomBytes } from "node:crypto";
 import { receiptEmail, teamEmail, type OfferSubmission } from "@/lib/offer-mail";
 import { readChannel } from "@/lib/offer-public-form";
-import { DAILY, forgetOldSubmissions, readSmallJson, reserveSubmission, sameOrigin, tooManyLinks, type Refusal } from "@/lib/submission-guard";
-import {
-  clientIp, cleanLine, cleanText, isEmail, rateLimit, verifyRecaptcha,
-} from "@/lib/security";
+import { LIMITS, forgetOldSubmissions, openForm, reserveSubmission, tooManyLinks, type Refusal } from "@/lib/submission-guard";
+import { cleanLine, cleanText, isEmail } from "@/lib/security";
 
 const REFUSALS: Record<Refusal, string> = {
-  ip: `Limite atteinte : ${DAILY.ip} offres par jour depuis une même connexion. Réessayez demain ou écrivez à offres@artivisio.com.`,
-  contact: `Limite atteinte : ${DAILY.contact} offres par jour pour un même contact. Réessayez demain ou écrivez à offres@artivisio.com.`,
+  ip: `Limite atteinte : ${LIMITS.offre.ip} offres par jour depuis une même connexion. Réessayez demain ou écrivez à offres@artivisio.com.`,
+  contact: `Limite atteinte : ${LIMITS.offre.contact} offres par jour pour un même contact. Réessayez demain ou écrivez à offres@artivisio.com.`,
   total: "Nous avons reçu beaucoup d'offres aujourd'hui. Réessayez demain ou écrivez à offres@artivisio.com.",
   doublon: "Cette offre nous est déjà parvenue aujourd'hui. Inutile de la renvoyer : notre équipe l'analyse.",
 };
 
-// Ordre des contrôles : du moins coûteux au plus coûteux. Rien n'est envoyé avant le dernier.
 export async function POST(req: NextRequest) {
   let release = async () => {};
   try {
-    if (!sameOrigin(req)) {
-      return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
-    }
-    const ip = clientIp(req);
-    if (!rateLimit(`user-offers:${ip}`, 15, 60 * 60 * 1000)) {
-      return NextResponse.json({ error: "Trop d'offres envoyées. Réessayez plus tard." }, { status: 429 });
-    }
-
-    const body = await readSmallJson(req, 100_000);
-    if (body === "trop-gros") {
-      return NextResponse.json({ error: "Texte trop long. Raccourcissez votre annonce." }, { status: 413 });
-    }
-    if (!body) {
-      return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
-    }
-
-    // Champ piège, invisible à l'écran : seuls les robots le remplissent.
-    if (cleanLine(body.siteWeb)) {
-      return NextResponse.json({ error: "Requête refusée." }, { status: 400 });
-    }
-
-    if (!body.recaptchaToken) {
-      return NextResponse.json({ error: "reCAPTCHA token manquant." }, { status: 400 });
-    }
-    if (!(await verifyRecaptcha(body.recaptchaToken, ip))) {
-      return NextResponse.json({ error: "Échec de la validation reCAPTCHA." }, { status: 403 });
-    }
+    const form = await openForm(req, "offre", { hourly: 15, maxBytes: 100_000 });
+    if ("refusal" in form) return form.refusal;
+    const { body, ip } = form;
 
     const channel = readChannel(cleanLine(body.candidature || body.mail, 300));
     const f: OfferSubmission = {
@@ -88,7 +61,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Votre annonce contient trop de liens. Gardez seulement les liens utiles." }, { status: 400 });
     }
 
-    const place = await reserveSubmission({ ip, contact: f.mailpro || f.numero.replace(/\D/g, ""), content: `${f.titre} ${f.entreprise} ${f.localisation} ${f.description}` });
+    const place = await reserveSubmission("offre", { ip, contact: f.mailpro || f.numero.replace(/\D/g, ""), content: `${f.titre} ${f.entreprise} ${f.localisation} ${f.description}` });
     release = place.release;
     if (place.refused) {
       return NextResponse.json({ error: REFUSALS[place.refused] }, { status: place.refused === "doublon" ? 409 : 429 });
