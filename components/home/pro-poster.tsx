@@ -4,6 +4,7 @@ import Image from "next/image"
 import { motion } from "framer-motion"
 import { ArrowRight, Award, Brain, QrCode } from "lucide-react"
 import { PRO_DASHBOARD_URL, PRO_URL } from "@/lib/site"
+import { useProPrices } from "@/components/home/pro-prices"
 import { PRO_FEATURES, PRO_PRICE } from "./pro-offer"
 
 // Affiche de campagne ArtiVisio Pro (accueil, juste après le hero), aux couleurs de la marque :
@@ -13,6 +14,7 @@ import { PRO_FEATURES, PRO_PRICE } from "./pro-offer"
 const ease = [0.22, 1, 0.36, 1] as const
 
 export default function ProPoster() {
+  const prices = useProPrices()
   return (
     <section aria-labelledby="pro-poster-title" className="bg-[#fcfaf6] pb-12 pt-2 sm:pb-14 lg:pb-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -108,9 +110,10 @@ export default function ProPoster() {
                   <p className="text-sm font-semibold text-amber-200">{PRO_PRICE.free}</p>
                   <p className="mt-1 whitespace-nowrap text-[#f3e2cf]">
                     Premium dès{" "}
-                    <span className="whitespace-nowrap text-2xl font-black tabular-nums tracking-tight text-white">{PRO_PRICE.premium}</span>
+                    <span className="whitespace-nowrap text-2xl font-black tabular-nums tracking-tight text-white">{prices.month}</span>
                     <span className="text-[#e6cdb3]"> {PRO_PRICE.period}</span>
                   </p>
+                  {prices.usdMonth && <p className="mt-0.5 text-sm text-[#e6cdb3]">{prices.usdMonth} {PRO_PRICE.period}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-3 lg:flex-col lg:items-start lg:gap-2">
                   <a

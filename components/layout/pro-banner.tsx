@@ -4,6 +4,7 @@ import Image from "next/image"
 import { useEffect, useState } from "react"
 import { ArrowRight, X } from "lucide-react"
 import { PRO_DASHBOARD_URL } from "@/lib/site"
+import { useProPrices } from "@/components/home/pro-prices"
 import { PRO_PRICE } from "@/components/home/pro-offer"
 
 // Bandeau ArtiVisio Pro, intégré en haut de l'en-tête fixe, sur toutes les pages.
@@ -14,6 +15,7 @@ import { PRO_PRICE } from "@/components/home/pro-offer"
 const KEY = "av-pro-banner-closed"
 
 export default function ProBanner() {
+  const prices = useProPrices()
   const [closed, setClosed] = useState(false)
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export default function ProBanner() {
                 {" "}: votre CV créé rapidement, en portfolio en moins de 5 min, vos documents partout.
               </span>
             </span>
-            <span className="hidden text-amber-200 xl:inline"> Gratuit · Premium dès {PRO_PRICE.premium} {PRO_PRICE.period}</span>
+            <span className="hidden text-amber-200 xl:inline"> Gratuit · Premium dès {prices.month} {PRO_PRICE.period}{prices.usdMonth ? ` (${prices.usdMonth})` : ""}</span>
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 font-bold underline decoration-[#fff8ee]/40 underline-offset-4 group-hover:decoration-white">
             <span className="hidden sm:inline">Découvrir</span>

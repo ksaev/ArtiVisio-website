@@ -1,4 +1,6 @@
 
+import { ProPricesProvider } from "@/components/home/pro-prices"
+import { getProPrices } from "@/lib/pro-prices"
 import type React from "react"
 import type { Metadata } from "next"
 import { Inter, Fraunces } from "next/font/google"
@@ -104,7 +106,7 @@ const jsonLdSchema = {
 
 
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
@@ -175,7 +177,9 @@ export default function RootLayout({
             disableTransitionOnChange
       >
           <div className="min-h-screen bg-gradient-to-br from-amber-50 via-stone-50 to-amber-100">
-            <LayoutWrapper><main>{children}</main></LayoutWrapper>
+            <ProPricesProvider value={await getProPrices()}>
+              <LayoutWrapper><main>{children}</main></LayoutWrapper>
+            </ProPricesProvider>
           </div>
 
      </ThemeProvider>

@@ -51,4 +51,5 @@ export const PRO_FEATURES: ProFeature[] = [
   { icon: Briefcase, title: "Offres adaptées et annuaire", detail: "Les offres qui vous correspondent, les entreprises vérifiées" },
 ]
 
-export const PRO_PRICE = { free: "Version gratuite disponible", premium: "2 000 FCFA", period: "/ mois" }
+// Les montants viennent d'ArtiVisio Pro (lib/pro-prices.ts) : ne jamais les écrire ici.
+export const PRO_PRICE = { free: "Version gratuite disponible", period: "/ mois" }

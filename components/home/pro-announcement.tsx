@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { ArrowRight, X } from "lucide-react"
 import { PRO_DASHBOARD_URL } from "@/lib/site"
+import { useProPrices } from "@/components/home/pro-prices"
 import { PRO_APPLY, PRO_PREPARE, PRO_PRICE, PRO_PROMISES, type ProFeature } from "./pro-offer"
 
 // Annonce ArtiVisio Pro : fenêtre affichée à chaque consultation de l'accueil (demande de la
@@ -22,6 +23,7 @@ const groups: { label: string; items: ProFeature[] }[] = [
 ]
 
 export default function ProAnnouncement() {
+  const prices = useProPrices()
   const [open, setOpen] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
@@ -143,12 +145,13 @@ export default function ProAnnouncement() {
                     <div className="border-l border-[#fff8ee]/10 px-4 py-3">
                       <p className="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-amber-200">Premium</p>
                       <p className="mt-0.5 whitespace-nowrap text-white">
-                        <span className="text-lg font-black tabular-nums">{PRO_PRICE.premium}</span>
+                        <span className="text-lg font-black tabular-nums">{prices.month}</span>
                         <span className="text-xs text-[#e6cdb3]"> {PRO_PRICE.period}</span>
                       </p>
+                      {prices.usdMonth && <p className="text-xs text-[#e6cdb3]">{prices.usdMonth}</p>}
                     </div>
                     <p className="col-span-2 hidden border-t border-[#fff8ee]/10 px-4 py-2 text-[0.7rem] text-[#e6cdb3] sm:block">
-                      Ou 20 000 FCFA par an · sans prélèvement automatique
+                      Ou {prices.year} par an{prices.usdYear ? ` (${prices.usdYear})` : ""} · sans prélèvement automatique
                     </p>
                   </div>
 
