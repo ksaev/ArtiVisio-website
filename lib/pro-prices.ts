@@ -10,7 +10,7 @@ const amount = (v: unknown, fallback: number) => (typeof v === "number" && Numbe
 const fcfa = (n: number) => `${n.toLocaleString("fr-FR")} FCFA`
 const dollars = (n: number, rate: number) => `≈\u00a0${(n / rate).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0$\u00a0US`
 
-/** Lecture prudente du catalogue public : toute valeur absente ou invraisemblable est ignorée. */
+/** Lecture prudente des prix publics : toute valeur absente ou invraisemblable est ignorée. */
 export function toProPrices(data: unknown): ProPrices {
   const d = (data ?? {}) as { premium?: { monthXof?: unknown; yearXof?: unknown } | null; xofPerUsd?: unknown }
   const month = amount(d.premium?.monthXof, FALLBACK.monthXof)
@@ -19,10 +19,12 @@ export function toProPrices(data: unknown): ProPrices {
   return { month: fcfa(month), year: fcfa(year), usdMonth: rate ? dollars(month, rate) : null, usdYear: rate ? dollars(year, rate) : null }
 }
 
-/** Prix réglés dans l'administration d'ArtiVisio Pro (« Prix et taxes »), relus toutes les 10 minutes. */
+export const PRO_PRICES_TAG = "pro-prices"
+
+/** Prix réglés dans l'administration d'ArtiVisio Pro (« Prix et taxes ») : relus à chaque changement, et toutes les 10 minutes par sécurité. */
 export async function getProPrices(): Promise<ProPrices> {
   try {
-    const res = await fetch(`${PRO_URL}/api/public/catalogue`, { next: { revalidate: 600 }, signal: AbortSignal.timeout(5000) })
+    const res = await fetch(`${PRO_URL}/api/public/prix`, { next: { revalidate: 600, tags: [PRO_PRICES_TAG] }, signal: AbortSignal.timeout(5000) })
     return toProPrices(res.ok ? await res.json() : null)
   } catch {
     return toProPrices(null)
